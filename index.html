@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Contabilidad — Te Compro Tu Auto</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0A0A0A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Contabilidad">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icono-192.png">
+<link rel="apple-touch-icon" href="icons/icono-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="vista"><p class="vacio">Cargando…</p></main>
+
+<nav id="barra" hidden>
+  <a href="#inicio" data-seccion="inicio"><span aria-hidden="true">⌂</span>Inicio</a>
+  <a href="#movimientos" data-seccion="movimientos"><span aria-hidden="true">≡</span>Movimientos</a>
+  <a href="#nuevo/egreso" data-seccion="nuevo" class="central"><span aria-hidden="true">＋</span>Anotar</a>
+  <a href="#placas" data-seccion="placas"><span aria-hidden="true">▭</span>Placas</a>
+  <a href="#mas" data-seccion="mas"><span aria-hidden="true">⋯</span>Más</a>
+</nav>
+
+<div id="aviso" role="status" aria-live="polite"></div>
+<noscript>Esta aplicación necesita JavaScript.</noscript>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" crossorigin="anonymous"></script>
+<script src="js/config.js"></script>
+<script src="js/logica.js"></script>
+<script src="js/almacen.js"></script>
+<script src="js/api.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

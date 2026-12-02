@@ -1,0 +1,11 @@
+{
+  "name": "contable",
+  "private": true,
+  "scripts": {
+    "test": "node --test pruebas/logica.test.js",
+    "test:permisos": "node pruebas/permisos.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1"
+  }
+}
