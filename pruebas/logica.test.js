@@ -77,6 +77,11 @@ test("excel: una hoja por caja y mes, con saldo de apertura", () => {
   assert.ok(crudo.includes("=1+1 &lt;x&gt;") && !crudo.includes("<f>1+1") && crudo.includes("ABC123"));
 });
 
+test("los traspasos anulados no se muestran", () => {
+  const movs = [{ id: 1, tipo: "traspaso", anulado: true }, { id: 2, tipo: "egreso", anulado: true }, { id: 3, tipo: "ingreso" }];
+  assert.deepEqual(L.visibles(movs).map(m => m.id), [2, 3]);
+});
+
 function cola(items) {
   const m = new Map(items.map(i => [i.id, i]));
   return { m, pendientes: async () => [...m.values()], quitarPendiente: async id => m.delete(id), guardarPendiente: async i => m.set(i.id, i) };

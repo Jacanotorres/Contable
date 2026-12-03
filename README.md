@@ -17,10 +17,12 @@ Supabase de la página web (la conexión está en `js/config.js`).
 4. **Actualización 1.** Pegar `supabase/supabase-contabilidad-actualizacion-1.sql`
    en el SQL Editor y dar Run. Numera los movimientos y le crea a cada persona
    su caja de *Efectivo*.
-5. **Publicar.** Es una página estática, sin compilación: se publica la raíz
+5. **Actualización 2.** Pegar `supabase/supabase-contabilidad-actualizacion-2.sql`
+   en el SQL Editor y dar Run. Deja solo ingresos y egresos.
+6. **Publicar.** Es una página estática, sin compilación: se publica la raíz
    de este repositorio en un hosting con HTTPS (GitHub Pages, Vercel o
    Netlify). El enlace que entregue el hosting es el de la app.
-6. **Cuentas.** El administrador entra a la app → Más → Cuentas, pone en cada
+7. **Cuentas.** El administrador entra a la app → Más → Cuentas, pone en cada
    caja la plata que hay hoy (saldo inicial) y crea Nequi y bancos.
 
 ## Instalar en los celulares
@@ -68,7 +70,8 @@ Supabase de la página web (la conexión está en `js/config.js`).
 - Exportar a Excel cada mes (Más → Excel completo) como respaldo.
 - Si alguien deja la empresa, quitarle el acceso con la línea comentada al
   final de `supabase/supabase-contabilidad-usuarios.sql`.
-- Si se cambia algo de la app, subir el número de `VERSION` en `sw.js`.
+- Si se cambia algo de la app, subir el número de `VERSION` en `sw.js` y
+  `VERSION_APP` en `js/app.js` (se ve en *Más*).
 
 ## Pruebas
 

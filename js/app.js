@@ -7,6 +7,7 @@
   var sincronizar = crearSincronizador(Almacen, Api, L);
 
   var CLAVE_PERFIL = "cont.perfil";
+  var VERSION_APP = "4";   // la misma de VERSION en sw.js
   var estado = {
     yo: null,                       // { id, nombre, es_admin }
     usuarios: [], cuentas: [], movimientos: [], pendientes: [],
@@ -63,7 +64,7 @@
         pendiente: true, rechazo: p.error || null
       });
     });
-    return L.ordenar(nuevos.concat(estado.movimientos));
+    return L.ordenar(L.visibles(nuevos.concat(estado.movimientos)));
   }
   function cuentasConSaldo() {
     var subidos = new Set(estado.movimientos.map(function (m) { return m.id; }));
@@ -712,7 +713,8 @@
       ${instalada ? "" : h`<div class="nota"><strong>Instalar en el celular</strong>
         <p><b>iPhone:</b> en Safari, botón Compartir → “Agregar a inicio”.</p>
         <p><b>Android:</b> en Chrome, menú ⋮ → “Instalar app” o “Agregar a pantalla principal”.</p></div>`}
-      <button class="boton peligro" data-accion="salir">Cerrar sesión</button>`);
+      <button class="boton peligro" data-accion="salir">Cerrar sesión</button>
+      <p class="vacio">Versión ${VERSION_APP}</p>`);
   }
 
   function cuentas() {
@@ -807,6 +809,28 @@
   });
 
   /* ---------- Arranque ---------- */
+  /* Que un celular no se quede mostrando una versión vieja: se busca la nueva
+     al volver a la app y, cuando llega, se recarga (sin pisar un formulario). */
+  function prepararActualizaciones() {
+    var sw = navigator.serviceWorker;
+    var habiaVersion = !!sw.controller, porRecargar = false;
+    function recargar() {
+      if (!porRecargar || vista.querySelector("#form-mov, #form-cuenta, #form-anular:not([hidden])")) return;
+      porRecargar = false;
+      location.reload();
+    }
+    sw.addEventListener("controllerchange", function () {
+      if (habiaVersion) { porRecargar = true; recargar(); }
+      habiaVersion = true;
+    });
+    window.addEventListener("hashchange", function () { setTimeout(recargar, 0); });
+    sw.register("sw.js").then(function (registro) {
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) registro.update().catch(function () {});
+      });
+    }).catch(function () {});
+  }
+
   window.addEventListener("online", actualizar);
   window.addEventListener("offline", function () { if (estado.yo) { estado.sinConexion = true; refrescarPantalla(); } });
   /* Se baja todo de nuevo solo si hay algo por subir o la copia ya está vieja. */
@@ -819,7 +843,7 @@
   setInterval(function () { revisar(5); }, 60000);
 
   (async function arrancar() {
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+    if ("serviceWorker" in navigator) prepararActualizaciones();
     var guardado = null;
     try { guardado = JSON.parse(localStorage.getItem(CLAVE_PERFIL)); } catch (e) { /* dañado */ }
     if (guardado && Api.haySesionGuardada()) {

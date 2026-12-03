@@ -68,6 +68,11 @@
     });
   }
 
+  /* Los traspasos ya no existen: los que se anularon no se muestran. */
+  function visibles(movs) {
+    return movs.filter(function (m) { return !(m.tipo === "traspaso" && m.anulado); });
+  }
+
   /* Totales de una lista: los traspasos y lo anulado no cuentan. */
   function totales(movs) {
     return movs.reduce(function (t, m) {
@@ -165,7 +170,7 @@
     normalizarPlaca: normalizarPlaca, placaHabitual: placaHabitual, leerValor: leerValor,
     miles: miles, pesos: pesos, hoy: hoy, fechaCorta: fechaCorta,
     validarMovimiento: validarMovimiento, efecto: efecto, aplicarPendientes: aplicarPendientes,
-    totales: totales, ordenar: ordenar, libro: libro, resumenPlacas: resumenPlacas,
+    totales: totales, visibles: visibles, ordenar: ordenar, libro: libro, resumenPlacas: resumenPlacas,
     clasificarError: clasificarError
   };
 })(globalThis);

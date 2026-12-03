@@ -142,3 +142,17 @@ await falla(`update cont_movimientos set numero=99 where creado_por='${X}'`, /ca
 await db.query(`update cont_movimientos set concepto='y' where creado_por='${X}'`);
 assert.equal(Number((await q(`select numero from cont_movimientos where creado_por='${X}'`))[0].numero), 4);
 ok("el número lo pone la base de datos y no cambia al corregir");
+
+/* Actualización 2: solo ingresos y egresos. */
+await db.exec("reset role");
+const act2 = fs.readFileSync(R + "/supabase-contabilidad-actualizacion-2.sql", "utf8");
+await db.exec(act2); const fin = await db.exec(act2);
+assert.equal(fin.at(-1).rows.length, 1);
+r = await q(`select anulado, motivo_anulacion from cont_movimientos where id='${id2}'`);
+assert.deepEqual(r[0], { anulado: true, motivo_anulacion: "Se quitó la sección de traspaso" });
+await como(A);
+const ids = Object.fromEntries((await q(`select nombre, id from cont_cuentas where nombre in ('B','C')`)).map(x => [x.nombre, x.id]));
+await falla(mov("traspaso", 5, ids.B, ids.C, { por: A }), /cont_solo_ingreso_egreso/);
+await db.query(mov("egreso", 5, ids.B, null, { por: A }));
+assert.equal((await saldos()).C, 700);
+ok("los traspasos viejos quedan anulados y no se aceptan nuevos");
