@@ -41,14 +41,10 @@
   }
 
   function validarMovimiento(m) {
-    if (["ingreso", "egreso", "traspaso"].indexOf(m.tipo) === -1) return "Elija el tipo de movimiento.";
+    if (["ingreso", "egreso"].indexOf(m.tipo) === -1) return "Elija si es ingreso o egreso.";
     if (!(m.valor > 0)) return "Escriba el valor.";
     if (m.valor > 100000000000) return "El valor es demasiado grande.";
     if (!m.cuenta_id) return "Elija la cuenta.";
-    if (m.tipo === "traspaso") {
-      if (!m.cuenta_destino_id) return "Elija la cuenta que recibe.";
-      if (m.cuenta_destino_id === m.cuenta_id) return "La cuenta que recibe debe ser distinta.";
-    }
     if (m.placa && !/^[A-Z0-9]{5,7}$/.test(m.placa)) return "La placa debe tener entre 5 y 7 letras o números.";
     if (!String(m.concepto || "").trim()) return "Escriba el concepto.";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(m.fecha || "")) return "Elija la fecha.";
@@ -82,11 +78,58 @@
     }, { ingresos: 0, egresos: 0 });
   }
 
+  /* Orden del libro: por fecha y, el mismo día, por número (lo que aún no
+     tiene número va de último, en el orden en que se anotó). */
+  function cronologico(a, b) {
+    var n = function (m) { return m.numero ? Number(m.numero) : Number.MAX_SAFE_INTEGER; };
+    return String(a.fecha).localeCompare(String(b.fecha)) || n(a) - n(b) ||
+           String(a.creado_en || "").localeCompare(String(b.creado_en || ""));
+  }
   function ordenar(movs) {
-    return movs.slice().sort(function (a, b) {
-      return String(b.fecha).localeCompare(String(a.fecha)) ||
-             String(b.creado_en || "").localeCompare(String(a.creado_en || ""));
+    return movs.slice().sort(function (a, b) { return cronologico(b, a); });
+  }
+
+  /* Libro de caja: cada movimiento con su ingreso, egreso y saldo.
+     vista = ""           todas; el saldo es el de la caja del dueño de la cuenta
+             "p:<id>"     la caja de una persona ("p:empresa" la de la empresa)
+             "<cuenta>"   una sola cuenta
+     El saldo es null si la persona no puede ver esa caja, o si el
+     movimiento está anulado o rechazado. Devuelve lo más reciente primero. */
+  function libro(movs, cuentas, vista) {
+    var porCuenta = !!vista && vista.indexOf("p:") !== 0;
+    var mapa = new Map(cuentas.map(function (c) { return [c.id, c]; }));
+    var caja = function (id) {
+      if (!mapa.has(id)) return null;
+      return porCuenta ? id : "p:" + (mapa.get(id).propietario || "empresa");
+    };
+    var saldos = new Map();
+    cuentas.forEach(function (c) {
+      var k = caja(c.id);
+      var previo = saldos.has(k) ? saldos.get(k) : 0;
+      var oculto = c.saldo_inicial === null || c.saldo_inicial === undefined;
+      saldos.set(k, oculto || previo === null ? null : previo + Number(c.saldo_inicial));
     });
+    var filas = [];
+    movs.slice().sort(cronologico).forEach(function (m) {
+      var lados = [m.cuenta_id, m.cuenta_destino_id].filter(Boolean);
+      var sinEfecto = !!(m.anulado || m.rechazo);
+      if (!sinEfecto) lados.forEach(function (id) {
+        var k = caja(id);
+        if (saldos.has(k) && saldos.get(k) !== null) saldos.set(k, saldos.get(k) + efecto(m, id));
+      });
+      var mia = !vista ? caja(m.cuenta_id) : vista;
+      if (vista && !lados.some(function (id) { return caja(id) === vista; })) return;
+      var ingreso = 0, egreso = 0;
+      if (m.tipo === "ingreso") ingreso = m.valor;
+      else if (m.tipo === "egreso") egreso = m.valor;
+      else { /* traspasos anotados con la versión anterior */
+        if (caja(m.cuenta_id) === mia) egreso = m.valor;
+        if (m.cuenta_destino_id && caja(m.cuenta_destino_id) === mia) ingreso = m.valor;
+      }
+      filas.push({ mov: m, caja: mia, ingreso: ingreso, egreso: egreso,
+                   saldo: sinEfecto || !saldos.has(mia) ? null : saldos.get(mia) });
+    });
+    return filas.reverse();
   }
 
   function resumenPlacas(movs) {
@@ -126,36 +169,33 @@
     return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
 
-  function csvMovimientos(movs, cuentas, usuarios) {
+  /* filas = resultado de libro(). En Excel van de la más antigua a la más nueva. */
+  function csvLibro(filas, cuentas, usuarios) {
     var porId = function (lista) { return new Map(lista.map(function (x) { return [x.id, x]; })); };
     var c = porId(cuentas), u = porId(usuarios);
     var nombreUsuario = function (id) { return u.has(id) ? u.get(id).nombre : ""; };
-    var nombreCuenta = function (id) {
-      var x = c.get(id);
-      return x ? x.nombre + " (" + (x.propietario ? nombreUsuario(x.propietario) : "Empresa") + ")" : "";
-    };
-    var filas = [["Fecha", "Tipo", "Placa", "Concepto", "Ingreso", "Egreso", "Traspaso",
-                  "Cuenta", "Cuenta que recibe", "Registrado por", "Estado", "Motivo de anulación", "Tiene foto"]];
-    ordenar(movs).forEach(function (m) {
-      filas.push([
-        m.fecha, m.tipo, m.placa || "", m.concepto,
-        m.tipo === "ingreso" && !m.anulado ? m.valor : "",
-        m.tipo === "egreso" && !m.anulado ? m.valor : "",
-        m.tipo === "traspaso" && !m.anulado ? m.valor : "",
-        nombreCuenta(m.cuenta_id), nombreCuenta(m.cuenta_destino_id),
+    var salida = [["Número", "Fecha", "Concepto", "Placa", "Ingreso", "Egreso", "Saldo",
+                   "Cuenta", "Caja de", "Registrado por", "Estado", "Motivo de anulación", "Tiene foto"]];
+    filas.slice().reverse().forEach(function (f) {
+      var m = f.mov, x = c.get(m.cuenta_id);
+      var vale = function (n) { return n && !m.anulado ? n : ""; };
+      salida.push([
+        m.numero ? Number(m.numero) : "", m.fecha, m.concepto, m.placa || "",
+        vale(f.ingreso), vale(f.egreso), f.saldo === null ? "" : f.saldo,
+        x ? x.nombre : "", x ? (x.propietario ? nombreUsuario(x.propietario) : "Empresa") : "",
         nombreUsuario(m.creado_por),
         m.anulado ? "ANULADO (" + miles(m.valor) + ")" : "Vigente",
         m.motivo_anulacion || "", m.foto_path ? "Sí" : "No"
       ]);
     });
-    return "﻿" + filas.map(function (f) { return f.map(celda).join(";"); }).join("\r\n");
+    return "\uFEFF" + salida.map(function (f) { return f.map(celda).join(";"); }).join("\r\n");
   }
 
   g.Logica = {
     normalizarPlaca: normalizarPlaca, placaHabitual: placaHabitual, leerValor: leerValor,
     miles: miles, pesos: pesos, hoy: hoy, fechaCorta: fechaCorta,
     validarMovimiento: validarMovimiento, efecto: efecto, aplicarPendientes: aplicarPendientes,
-    totales: totales, ordenar: ordenar, resumenPlacas: resumenPlacas,
-    clasificarError: clasificarError, csvMovimientos: csvMovimientos
+    totales: totales, ordenar: ordenar, libro: libro, resumenPlacas: resumenPlacas,
+    clasificarError: clasificarError, csvLibro: csvLibro
   };
 })(globalThis);

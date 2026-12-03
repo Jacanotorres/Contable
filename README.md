@@ -1,7 +1,7 @@
 # App de contabilidad — Te Compro Tu Auto
 
 App web instalable (Android y iPhone) para llevar la plata de cada persona,
-con ingresos, egresos y traspasos por placa. Usa el mismo proyecto de
+con ingresos y egresos por placa. Usa el mismo proyecto de
 Supabase de la página web (la conexión está en `js/config.js`).
 
 ## Puesta en marcha (una sola vez)
@@ -14,12 +14,14 @@ Supabase de la página web (la conexión está en `js/config.js`).
 3. **Permisos.** Abrir `supabase/supabase-contabilidad-usuarios.sql`, pegarlo en el SQL
    Editor, cambiar allí los correos y nombres, y dar Run. La consulta final
    debe mostrar las 3 personas. `true` = administrador.
-4. **Publicar.** Es una página estática, sin compilación: se publica la raíz
+4. **Actualización 1.** Pegar `supabase/supabase-contabilidad-actualizacion-1.sql`
+   en el SQL Editor y dar Run. Numera los movimientos y le crea a cada persona
+   su caja de *Efectivo*.
+5. **Publicar.** Es una página estática, sin compilación: se publica la raíz
    de este repositorio en un hosting con HTTPS (GitHub Pages, Vercel o
    Netlify). El enlace que entregue el hosting es el de la app.
-5. **Cuentas.** El administrador entra a la app → Más → Cuentas y crea el
-   efectivo, Nequi y bancos de cada persona y de la empresa, con la plata que
-   hay hoy en cada una (saldo inicial).
+6. **Cuentas.** El administrador entra a la app → Más → Cuentas, pone en cada
+   caja la plata que hay hoy (saldo inicial) y crea Nequi y bancos.
 
 ## Instalar en los celulares
 
@@ -35,11 +37,15 @@ Supabase de la página web (la conexión está en `js/config.js`).
 | Ver saldos | Todos | Solo sus cuentas |
 | Ver movimientos | Todos | Los que anotó y los que tocan sus cuentas |
 | Anotar desde | Cualquier cuenta | Sus cuentas y las de la empresa |
-| Pasar plata a | Cualquier cuenta | Cualquier cuenta |
 | Corregir / anular | Sí | No |
 | Crear cuentas y exportar a Excel | Sí | No |
 
-- Un **traspaso** cambia dos saldos y no cuenta como ingreso ni egreso.
+- Cada movimiento muestra **número, fecha, concepto, placa, ingreso, egreso y
+  saldo**. El número lo asigna la base de datos al subir. El saldo es el de la
+  caja de la persona (o de la empresa) después de ese movimiento; al filtrar
+  por una cuenta, es el de esa cuenta.
+- Pasar plata entre personas se anota como un egreso de quien entrega y un
+  ingreso de quien recibe.
 - **Nada se borra.** Anular pide un motivo; cada corrección guarda cómo estaba
   antes (tabla `cont_historial`).
 - La **foto** del recibo se agrega al anotar el movimiento. Queda privada.

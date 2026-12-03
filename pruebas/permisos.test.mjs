@@ -120,3 +120,25 @@ assert.equal((await q(`select * from cont_movimientos`)).length, 0);
 assert.equal((await q(`select * from cont_cuentas`)).length, 0);
 await falla(mov("egreso", 1, emp), /row-level security/);
 ok("a quien se le quita el acceso deja de ver y anotar");
+
+/* Actualización 1: numeración y caja de efectivo para cada persona. */
+await db.exec("reset role");
+const act = fs.readFileSync(R + "/supabase-contabilidad-actualizacion-1.sql", "utf8");
+await db.exec(`insert into cont_usuarios values ('${X}','Nueva',false,true,now())`);
+await db.exec(act); await db.exec(act);
+r = await q(`select numero from cont_movimientos order by numero`);
+assert.deepEqual(r.map(x => Number(x.numero)), [1, 2, 3]);
+assert.equal((await q(`select * from cont_cuentas where propietario='${X}' and nombre='Efectivo'`)).length, 1);
+assert.equal((await q(`select * from cont_cuentas where propietario='${A}'`)).length, 1);
+ok("la actualización numera lo anotado, crea las cajas que faltan y se puede repetir");
+
+await como(X);
+const caja = (await q(`select id from cont_cuentas`))[0].id;
+await db.query(mov("ingreso", 10, caja, null, { por: X }));
+assert.equal(Number((await q(`select numero from cont_movimientos where creado_por='${X}'`))[0].numero), 4);
+await falla(`insert into cont_movimientos(numero,tipo,valor,cuenta_id,concepto,fecha) values(1,'ingreso',1,'${caja}','x','2026-12-02')`, /cannot insert a non-DEFAULT value/);
+await como(A);
+await falla(`update cont_movimientos set numero=99 where creado_por='${X}'`, /can only be updated to DEFAULT/);
+await db.query(`update cont_movimientos set concepto='y' where creado_por='${X}'`);
+assert.equal(Number((await q(`select numero from cont_movimientos where creado_por='${X}'`))[0].numero), 4);
+ok("el número lo pone la base de datos y no cambia al corregir");

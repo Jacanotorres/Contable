@@ -27,7 +27,7 @@ test("validación", () => {
   const b = { tipo: "egreso", valor: 1, cuenta_id: "a", concepto: "x", fecha: "2026-12-02" };
   assert.equal(L.validarMovimiento(b), null);
   assert.ok(L.validarMovimiento({ ...b, valor: 0 }));
-  assert.ok(L.validarMovimiento({ ...b, tipo: "traspaso", cuenta_destino_id: "a" }));
+  assert.ok(L.validarMovimiento({ ...b, tipo: "traspaso", cuenta_destino_id: "z" }));
   assert.ok(L.validarMovimiento({ ...b, placa: "AB1" }));
   assert.ok(L.validarMovimiento({ ...b, concepto: "  " }));
 });
@@ -42,10 +42,30 @@ test("errores de subida", () => {
   assert.equal(c({ status: 503, message: "x" }), "reintentar");
   assert.equal(c({ status: 403, code: "42501", message: "new row violates row-level security policy" }), "rechazado");
 });
-test("csv protegido contra fórmulas", () => {
-  const csv = L.csvMovimientos([{ tipo: "egreso", valor: 5, cuenta_id: "a", concepto: '=HYPERLINK("x");y', fecha: "2026-12-02", creado_por: "u" }],
-    [{ id: "a", nombre: "Caja", propietario: null }], [{ id: "u", nombre: "Ana" }]);
-  assert.ok(csv.startsWith("﻿") && csv.includes(`"'=HYPERLINK(""x"");y"`) && csv.includes("Caja (Empresa)"));
+test("libro: número, ingreso, egreso y saldo de la caja", () => {
+  const cuentas = [{ id: "e", propietario: "u", saldo_inicial: 1000 }, { id: "n", propietario: "u", saldo_inicial: 500 },
+                   { id: "x", propietario: null, saldo_inicial: null }];
+  const m = (numero, fecha, tipo, valor, cuenta_id, extra) => ({ numero, fecha, tipo, valor, cuenta_id, ...extra });
+  const movs = [
+    m(2, "2026-12-02", "egreso", 300, "e"),
+    m(1, "2026-12-01", "ingreso", 200, "n"),
+    m(3, "2026-12-02", "egreso", 999, "e", { anulado: true }),
+    m(4, "2026-12-02", "egreso", 50, "x"),
+    m(null, "2026-12-02", "ingreso", 100, "e", { pendiente: true }),
+  ];
+  const ver = v => L.libro(movs, cuentas, v).map(f => [f.mov.numero, f.ingreso, f.egreso, f.saldo]);
+  assert.deepEqual(ver(""), [[null, 100, 0, 1500], [4, 0, 50, null], [3, 0, 999, null], [2, 0, 300, 1400], [1, 200, 0, 1700]]);
+  assert.deepEqual(ver("e"), [[null, 100, 0, 800], [3, 0, 999, null], [2, 0, 300, 700]]);
+  assert.deepEqual(ver("p:u").map(f => f[0]), [null, 3, 2, 1]);
+  /* el saldo final del libro coincide con el de la cuenta */
+  assert.equal(L.libro(movs, cuentas, "e")[0].saldo, L.aplicarPendientes([{ id: "e", saldo: 1000 }], movs)[0].saldo);
+});
+test("csv: columnas del libro y protegido contra fórmulas", () => {
+  const cuentas = [{ id: "a", nombre: "Caja", propietario: null, saldo_inicial: 10 }];
+  const filas = L.libro([{ numero: 7, tipo: "egreso", valor: 5, cuenta_id: "a", concepto: '=HYPERLINK("x");y', fecha: "2026-12-02", creado_por: "u" }], cuentas, "");
+  const csv = L.csvLibro(filas, cuentas, [{ id: "u", nombre: "Ana" }]);
+  assert.ok(csv.startsWith("\uFEFFNúmero;Fecha;Concepto;Placa;Ingreso;Egreso;Saldo;"));
+  assert.ok(csv.includes(`7;2026-12-02;"'=HYPERLINK(""x"");y";;;5;5;Caja;Empresa;Ana`));
 });
 
 function cola(items) {

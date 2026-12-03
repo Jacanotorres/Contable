@@ -11,7 +11,7 @@
     yo: null,                       // { id, nombre, es_admin }
     usuarios: [], cuentas: [], movimientos: [], pendientes: [],
     actualizado: null, sinConexion: false,
-    filtro: { mes: "", cuenta: "", persona: "" }
+    filtro: { mes: "", caja: "" }
   };
 
   /* ---------- HTML seguro: todo lo interpolado se escapa ---------- */
@@ -170,27 +170,42 @@
       <span>${sin ? "Sin conexión. " : ""}${n ? n + (n === 1 ? " movimiento sin subir." : " movimientos sin subir.") : "Mostrando la última copia."}</span>
       <button type="button" data-accion="actualizar">Reintentar</button></div>`;
   }
-  function filaMovimiento(m) {
-    var signo = m.tipo === "ingreso" ? "+" : m.tipo === "egreso" ? "−" : "⇄";
-    var donde = m.tipo === "traspaso"
-      ? nombreCuenta(m.cuenta_id) + " → " + nombreCuenta(m.cuenta_destino_id)
-      : nombreCuenta(m.cuenta_id);
-    var quien = estado.yo.es_admin && usuario(m.creado_por) ? " · anotó " + usuario(m.creado_por).nombre : "";
-    return h`<a class="fila ${m.anulado ? "anulado" : ""}" href="#mov/${m.id}">
-      <div class="fila-texto">
-        <strong>${m.concepto}</strong>
-        <small>${L.fechaCorta(m.fecha)} · ${donde}${quien}</small>
-        <span class="etiquetas">
-          ${m.placa ? h`<span class="placa">${m.placa}</span>` : ""}
-          ${m.rechazo ? h`<span class="marca mala">Rechazado</span>` : m.pendiente ? h`<span class="marca">Sin subir</span>` : ""}
-          ${m.anulado ? h`<span class="marca mala">Anulado</span>` : ""}
-          ${m.foto_path ? h`<span class="marca gris">Foto</span>` : ""}
-        </span>
-      </div>
-      <div class="valor ${m.tipo}">${signo} ${L.pesos(m.valor)}</div></a>`;
+  function nombreCaja(k) {
+    if (k === "p:empresa") return "Empresa";
+    if (k && k.indexOf("p:") === 0) {
+      var u = usuario(k.slice(2));
+      return u ? u.nombre : "—";
+    }
+    return nombreCuenta(k);
   }
-  function lista(movs, vacio) {
-    return movs.length ? h`<div class="lista">${movs.map(filaMovimiento)}</div>` : h`<p class="vacio">${vacio}</p>`;
+  function libro(vistaCaja) {
+    return L.libro(movimientosConPendientes(), estado.cuentas, vistaCaja);
+  }
+  /* Cada movimiento: número, fecha, concepto, placa, ingreso, egreso y saldo. */
+  function filaMovimiento(f) {
+    var m = f.mov;
+    var quien = estado.yo.es_admin && usuario(m.creado_por) ? " · anotó " + usuario(m.creado_por).nombre : "";
+    return h`<a class="asiento ${m.anulado ? "anulado" : ""}" href="#mov/${m.id}">
+      <div class="asiento-arriba">
+        <span class="numero">${m.numero ? "N.º " + m.numero : "N.º —"}</span>
+        <span>${L.fechaCorta(m.fecha)}</span>
+        ${m.placa ? h`<span class="placa">${m.placa}</span>` : h`<span class="sin-placa">Sin placa</span>`}
+      </div>
+      <strong>${m.concepto}</strong>
+      <small>${nombreCuenta(m.cuenta_id)}${quien}</small>
+      <span class="etiquetas">
+        ${m.rechazo ? h`<span class="marca mala">Rechazado</span>` : m.pendiente ? h`<span class="marca">Sin subir</span>` : ""}
+        ${m.anulado ? h`<span class="marca mala">Anulado</span>` : ""}
+        ${m.foto_path ? h`<span class="marca gris">Foto</span>` : ""}
+      </span>
+      <div class="columnas">
+        <div><small>Ingreso</small><b class="ingreso">${f.ingreso ? L.pesos(f.ingreso) : "—"}</b></div>
+        <div><small>Egreso</small><b class="egreso">${f.egreso ? L.pesos(f.egreso) : "—"}</b></div>
+        <div><small>Saldo</small><b class="${f.saldo < 0 ? "egreso" : ""}">${L.pesos(f.saldo)}</b></div>
+      </div></a>`;
+  }
+  function lista(filas, vacio) {
+    return filas.length ? h`<div class="asientos">${filas.map(filaMovimiento)}</div>` : h`<p class="vacio">${vacio}</p>`;
   }
   function cajaTotales(movs) {
     var t = L.totales(movs);
@@ -242,7 +257,7 @@
     var quien = estado.yo && estado.yo.id;
     estado.yo = null;
     estado.usuarios = []; estado.cuentas = []; estado.movimientos = []; estado.pendientes = [];
-    estado.filtro = { mes: "", cuenta: "", persona: "" };
+    estado.filtro = { mes: "", caja: "" };
     localStorage.removeItem(CLAVE_PERFIL);
     pantallaEntrar(mensaje);
     if (quien) await Almacen.borrarCopia(quien);
@@ -275,7 +290,8 @@
     } else {
       grupos = visibles.length ? [grupoCuentas("Mis cuentas", visibles)] : [];
     }
-    var rechazados = movimientosConPendientes().filter(function (m) { return m.rechazo; });
+    var filas = libro("");
+    var rechazados = filas.filter(function (f) { return f.mov.rechazo; });
     pintar(h`
       ${cabecera("Hola, " + estado.yo.nombre)}
       ${franjaEstado()}
@@ -286,17 +302,16 @@
       <div class="acciones">
         <a class="boton ingreso" href="#nuevo/ingreso">+ Ingreso</a>
         <a class="boton egreso" href="#nuevo/egreso">− Egreso</a>
-        <a class="boton neutro" href="#nuevo/traspaso">⇄ Traspaso</a>
       </div>
       ${rechazados.length ? h`<section><h2>Rechazados por revisar</h2>${lista(rechazados, "")}</section>` : ""}
       ${grupos.length ? grupos : h`<p class="vacio">${estado.yo.es_admin
-          ? "Todavía no hay cuentas. Créelas en Más → Cuentas."
+          ? "Todavía no hay cuentas. Toque Anotar para crear su caja."
           : "Todavía no tiene cuentas. Pídale al administrador que las cree."}</p>`}
       <section><h2>Últimos movimientos</h2>
-        ${lista(movimientosConPendientes().slice(0, 8), "Aún no hay movimientos.")}</section>`);
+        ${lista(filas.slice(0, 8), "Aún no hay movimientos.")}</section>`);
     vista.querySelectorAll("[data-cuenta]").forEach(function (a) {
       a.addEventListener("click", function () {
-        estado.filtro = { mes: "", cuenta: a.dataset.cuenta, persona: "" };
+        estado.filtro = { mes: "", caja: a.dataset.cuenta };
       });
     });
   }
@@ -309,42 +324,50 @@
   }
   function filtrados() {
     var f = estado.filtro;
-    return movimientosConPendientes().filter(function (m) {
-      return (!f.mes || m.fecha.slice(0, 7) === f.mes) &&
-             (!f.cuenta || m.cuenta_id === f.cuenta || m.cuenta_destino_id === f.cuenta) &&
-             (!f.persona || m.creado_por === f.persona);
-    });
+    return libro(f.caja).filter(function (x) { return !f.mes || x.mov.fecha.slice(0, 7) === f.mes; });
+  }
+  function opcionesCajas(elegida) {
+    var personas = [];
+    if (estado.yo.es_admin) {
+      personas = estado.usuarios
+        .filter(function (u) { return estado.cuentas.some(function (c) { return c.propietario === u.id; }); })
+        .map(function (u) { return ["p:" + u.id, u.nombre]; });
+      personas.push(["p:empresa", "Empresa"]);
+    } else {
+      personas = [["p:" + estado.yo.id, "Mi caja"]];
+    }
+    var sueltas = estado.cuentas.filter(function (c) { return estado.yo.es_admin || puedeUsar(c); })
+      .map(function (c) { return [c.id, nombreCuenta(c.id)]; });
+    return h`<option value="">Todas las cajas</option>
+      <optgroup label="Por caja">${opciones(personas, elegida)}</optgroup>
+      <optgroup label="Por cuenta">${opciones(sueltas, elegida)}</optgroup>`;
   }
   function movimientos() {
     var f = estado.filtro;
     var meses = Array.from(new Set(movimientosConPendientes().map(function (m) { return m.fecha.slice(0, 7); }))).sort().reverse();
-    var movs = filtrados();
+    var filas = filtrados();
     pintar(h`
       ${cabecera("Movimientos")}
       ${franjaEstado()}
       <div class="filtros">
         <select id="f-mes" aria-label="Mes"><option value="">Todos los meses</option>
           ${opciones(meses.map(function (m) { return [m, L.fechaCorta(m + "-01").slice(2)]; }), f.mes)}</select>
-        <select id="f-cuenta" aria-label="Cuenta"><option value="">Todas las cuentas</option>
-          ${opciones(estado.cuentas.filter(function (c) { return estado.yo.es_admin || puedeUsar(c); })
-              .map(function (c) { return [c.id, nombreCuenta(c.id)]; }), f.cuenta)}</select>
-        ${estado.yo.es_admin ? h`<select id="f-persona" aria-label="Registrado por"><option value="">Todas las personas</option>
-          ${opciones(estado.usuarios.map(function (u) { return [u.id, u.nombre]; }), f.persona)}</select>` : ""}
+        <select id="f-caja" aria-label="Caja">${opcionesCajas(f.caja)}</select>
       </div>
-      ${cajaTotales(movs)}
-      ${estado.yo.es_admin && movs.length ? h`<button class="boton neutro" data-accion="exportar-filtro">Exportar esta lista a Excel</button>` : ""}
-      ${lista(movs, "No hay movimientos con ese filtro.")}`);
-    [["#f-mes", "mes"], ["#f-cuenta", "cuenta"], ["#f-persona", "persona"]].forEach(function (par) {
+      ${cajaTotales(filas.map(function (x) { return x.mov; }))}
+      <p class="tenue">${f.caja ? "Saldo de " + nombreCaja(f.caja) : "El saldo es el de la caja de cada cuenta"} después de cada movimiento.</p>
+      ${estado.yo.es_admin && filas.length ? h`<button class="boton neutro" data-accion="exportar-filtro">Exportar esta lista a Excel</button>` : ""}
+      ${lista(filas, "No hay movimientos con ese filtro.")}`);
+    [["#f-mes", "mes"], ["#f-caja", "caja"]].forEach(function (par) {
       var s = $(par[0]);
-      if (s) s.addEventListener("change", function () { estado.filtro[par[1]] = s.value; movimientos(); });
+      s.addEventListener("change", function () { estado.filtro[par[1]] = s.value; movimientos(); });
     });
   }
 
   /* ---------- Nuevo movimiento / corrección ---------- */
   var CONCEPTOS = {
     ingreso: ["Venta", "Abono de cliente", "Separación", "Comisión"],
-    egreso: ["Compra", "Taller", "Lavado", "Gasolina", "SOAT", "Tecnomecánica", "Trámite de traspaso", "Impuestos", "Parqueadero"],
-    traspaso: ["Entrega de efectivo", "Consignación", "Retiro", "Devolución"]
+    egreso: ["Compra", "Taller", "Lavado", "Gasolina", "SOAT", "Tecnomecánica", "Trámite de traspaso", "Impuestos", "Parqueadero"]
   };
   function opcionesCuentas(lista, elegido) {
     var grupos = new Map();
@@ -360,20 +383,18 @@
 
   function formulario(mov, esCorreccion) {
     var origen = estado.cuentas.filter(function (c) { return puedeUsar(c) || (esCorreccion && c.id === mov.cuenta_id); });
-    var destino = estado.cuentas.filter(function (c) { return c.activa || (esCorreccion && c.id === mov.cuenta_destino_id); });
     var placas = L.resumenPlacas(movimientosConPendientes()).map(function (p) { return p.placa; });
     return h`<form id="form-mov" novalidate>
       <div class="selector" role="radiogroup" aria-label="Tipo">
-        ${["ingreso", "egreso", "traspaso"].map(function (t) {
+        ${["ingreso", "egreso"].map(function (t) {
           return h`<label class="${t}"><input type="radio" name="tipo" value="${t}" ${mov.tipo === t ? new Html("checked") : ""}><span>${t[0].toUpperCase() + t.slice(1)}</span></label>`;
         })}
       </div>
       <label>Valor<input name="valor" class="grande" inputmode="numeric" autocomplete="off" placeholder="$ 0" value="${mov.valor ? L.miles(mov.valor) : ""}"></label>
       <label><span id="rotulo-cuenta">Cuenta</span>
         <select name="cuenta"><option value="">Elija…</option>${opcionesCuentas(origen, mov.cuenta_id)}</select></label>
-      <label data-solo="traspaso">Cuenta que recibe
-        <select name="destino"><option value="">Elija…</option>${opcionesCuentas(destino, mov.cuenta_destino_id)}</select></label>
-      <label data-solo="carro">Placa del carro
+      <p class="tenue" id="saldo-previo" hidden></p>
+      <label>Placa del carro
         <input name="placa" class="mayus" list="placas-conocidas" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" value="${mov.placa || ""}">
         <small class="ayuda" id="ayuda-placa">Déjela vacía si es un gasto o ingreso general.</small></label>
       <datalist id="placas-conocidas">${placas.map(function (p) { return h`<option value="${p}"></option>`; })}</datalist>
@@ -392,11 +413,21 @@
     var tipo = function () { return f.querySelector("[name=tipo]:checked").value; };
     function ajustar() {
       var t = tipo();
-      f.querySelector("[data-solo=traspaso]").hidden = t !== "traspaso";
-      f.querySelector("[data-solo=carro]").hidden = t === "traspaso";
       $("#rotulo-cuenta").textContent = t === "ingreso" ? "Entra a la cuenta" : "Sale de la cuenta";
       $("#sugerencias").innerHTML = escapar(CONCEPTOS[t].map(function (c) { return h`<button type="button">${c}</button>`; }));
+      verSaldo();
     }
+    /* Muestra cuánto hay en la cuenta y cuánto quedará. */
+    function verSaldo() {
+      var aviso = $("#saldo-previo");
+      var c = cuentasConSaldo().find(function (x) { return x.id === f.cuenta.value; });
+      aviso.hidden = f.dataset.correccion === "1" || !c || c.saldo === null;
+      if (aviso.hidden) return;
+      var v = L.leerValor(f.valor.value);
+      aviso.textContent = "Saldo: " + L.pesos(c.saldo) +
+        (v ? " → quedará en " + L.pesos(Number(c.saldo) + (tipo() === "ingreso" ? v : -v)) : "");
+    }
+    f.cuenta.addEventListener("change", verSaldo);
     f.querySelectorAll("[name=tipo]").forEach(function (r) { r.addEventListener("change", ajustar); });
     $("#sugerencias").addEventListener("click", function (e) {
       if (e.target.tagName === "BUTTON") f.concepto.value = e.target.textContent;
@@ -404,10 +435,12 @@
     f.valor.addEventListener("input", function () {
       var n = L.leerValor(f.valor.value);
       f.valor.value = n ? L.miles(n) : "";
+      verSaldo();
     });
     f.placa.addEventListener("input", function () {
       var p = L.normalizarPlaca(f.placa.value);
-      f.placa.value = p;
+      /* Reescribir solo si cambia: algunos teclados de Android duplican letras. */
+      if (f.placa.value !== p) f.placa.value = p;
       $("#ayuda-placa").textContent = p.length >= 6 && !L.placaHabitual(p)
         ? "Revise la placa: no tiene el formato usual (ABC123)."
         : "Déjela vacía si es un gasto o ingreso general.";
@@ -427,8 +460,8 @@
         tipo: t,
         valor: L.leerValor(f.valor.value),
         cuenta_id: f.cuenta.value,
-        cuenta_destino_id: t === "traspaso" ? f.destino.value || null : null,
-        placa: t === "traspaso" ? null : L.normalizarPlaca(f.placa.value) || null,
+        cuenta_destino_id: null,
+        placa: L.normalizarPlaca(f.placa.value) || null,
         concepto: f.concepto.value.trim(),
         fecha: f.fecha.value
       };
@@ -470,15 +503,38 @@
     });
   }
 
+  /* Sin ninguna cuenta no se puede anotar: se ofrece resolverlo aquí mismo. */
+  function sinCaja(tipo) {
+    pintar(h`${cabecera("Nuevo movimiento", "#inicio")}
+      ${franjaEstado()}
+      ${estado.yo.es_admin ? h`
+        <p class="vacio">Antes de anotar necesita una caja.</p>
+        <button class="boton primario" id="crear-caja">Crear mi caja de efectivo</button>
+        <a class="boton neutro" href="#cuentas">Crear otras cuentas</a>
+        <p class="error-texto" role="alert"></p>` : h`
+        <p class="vacio">Todavía no tiene una caja. El administrador debe crearla en Más → Cuentas.</p>
+        <button class="boton neutro" data-accion="actualizar">Volver a revisar</button>`}`);
+    var boton = $("#crear-caja");
+    if (!boton) return;
+    boton.addEventListener("click", async function () {
+      boton.disabled = true;
+      try {
+        await Api.guardarCuenta(null, { nombre: "Efectivo", tipo: "efectivo", propietario: estado.yo.id, saldo_inicial: 0, activa: true });
+        await actualizar();
+        if (ruta().nombre === "nuevo") nuevo(tipo);
+      } catch (err) {
+        $(".error-texto").textContent = L.clasificarError(err) === "reintentar" ? "No hay conexión." : err.message;
+        boton.disabled = false;
+      }
+    });
+  }
+
   function nuevo(tipo) {
-    if (!estado.cuentas.some(puedeUsar)) {
-      pintar(h`${cabecera("Nuevo movimiento", "#inicio")}<p class="vacio">No hay cuentas disponibles todavía.</p>`);
-      return;
-    }
+    if (!estado.cuentas.some(puedeUsar)) return sinCaja(tipo);
     var ultima = localStorage.getItem("cont.cuenta." + estado.yo.id);
     var propia = estado.cuentas.find(function (c) { return puedeUsar(c) && c.propietario === estado.yo.id && c.tipo === "efectivo"; });
     var inicial = {
-      tipo: ["ingreso", "egreso", "traspaso"].indexOf(tipo) !== -1 ? tipo : "egreso",
+      tipo: tipo === "ingreso" ? "ingreso" : "egreso",
       cuenta_id: estado.cuentas.some(function (c) { return c.id === ultima && puedeUsar(c); }) ? ultima : propia && propia.id,
       fecha: L.hoy()
     };
@@ -486,7 +542,7 @@
     pintar(h`${cabecera("Nuevo movimiento", "#inicio")}${formulario(inicial, false)}`);
     activarFormulario(async function (mov, archivo) {
       var c = cuentasConSaldo().find(function (x) { return x.id === mov.cuenta_id; });
-      if (mov.tipo !== "ingreso" && c && c.saldo !== null && mov.valor > Number(c.saldo) &&
+      if (mov.tipo === "egreso" && c && c.saldo !== null && mov.valor > Number(c.saldo) &&
           !confirm("La cuenta " + c.nombre + " quedaría en negativo (tiene " + L.pesos(c.saldo) + "). ¿Guardar de todas formas?")) return;
       var foto = archivo ? await reducirFoto(archivo) : null;
       mov.id = id;
@@ -510,14 +566,17 @@
     if (!m) { pintar(h`${cabecera("Movimiento", "#movimientos")}<p class="vacio">No se encontró.</p>`); return; }
     var dato = function (k, v) { return v ? h`<div><dt>${k}</dt><dd>${v}</dd></div>` : ""; };
     var autor = usuario(m.creado_por);
+    var fila = libro("").find(function (f) { return f.mov.id === id; });
     pintar(h`
       ${cabecera(m.concepto, "#movimientos")}
       <div class="saldo-total"><small>${m.tipo}${m.anulado ? " · anulado" : ""}</small>
         <b class="${m.tipo}">${L.pesos(m.valor)}</b></div>
       ${m.rechazo ? h`<div class="franja mala"><span>El servidor no lo aceptó: ${m.rechazo}</span></div>` : ""}
       <dl class="datos">
+        ${dato("Número", m.numero ? String(m.numero) : "Se asigna al subir")}
         ${dato("Fecha", L.fechaCorta(m.fecha))}
-        ${dato(m.tipo === "traspaso" ? "Sale de" : "Cuenta", nombreCuenta(m.cuenta_id))}
+        ${dato("Cuenta", nombreCuenta(m.cuenta_id))}
+        ${dato("Saldo de la caja", fila && fila.saldo !== null && L.pesos(fila.saldo))}
         ${dato("Recibe", m.cuenta_destino_id && nombreCuenta(m.cuenta_destino_id))}
         ${m.placa ? h`<div><dt>Placa</dt><dd><a class="placa" href="#placa/${m.placa}">${m.placa}</a></dd></div>` : ""}
         ${dato("Registrado por", autor && autor.nombre)}
@@ -529,7 +588,7 @@
       ${m.rechazo ? h`<button class="boton primario" id="reintentar">Reintentar</button>
         <button class="boton peligro" id="descartar">Descartar este movimiento</button>` : ""}
       ${estado.yo.es_admin && !m.pendiente && !m.anulado ? h`
-        <a class="boton neutro" href="#corregir/${m.id}">Corregir</a>
+        ${m.tipo === "traspaso" ? "" : h`<a class="boton neutro" href="#corregir/${m.id}">Corregir</a>`}
         <button class="boton peligro" id="anular">Anular</button>
         <form id="form-anular" hidden>
           <label>¿Por qué se anula?<input name="motivo" maxlength="200" required></label>
@@ -588,7 +647,7 @@
 
   function corregir(id) {
     var m = buscarMovimiento(id);
-    if (!m || !estado.yo.es_admin || m.pendiente || m.anulado) { location.hash = "#movimientos"; return; }
+    if (!m || !estado.yo.es_admin || m.pendiente || m.anulado || m.tipo === "traspaso") { location.hash = "#movimientos"; return; }
     pintar(h`${cabecera("Corregir", "#mov/" + id)}${formulario(m, true)}`);
     var f = activarFormulario(async function (cambios) {
       await Api.corregir(id, cambios);
@@ -598,6 +657,7 @@
       location.hash = "#mov/" + id;
     });
     f.dataset.correccion = "1";
+    $("#saldo-previo").hidden = true;
   }
 
   /* ---------- Placas ---------- */
@@ -623,10 +683,10 @@
     pintarListaPlacas();
   }
   function placa(p) {
-    var movs = movimientosConPendientes().filter(function (m) { return m.placa === p; });
-    pintar(h`${cabecera("Placa " + p, "#placas")}${franjaEstado()}${cajaTotales(movs)}
+    var filas = libro("").filter(function (f) { return f.mov.placa === p; });
+    pintar(h`${cabecera("Placa " + p, "#placas")}${franjaEstado()}${cajaTotales(filas.map(function (f) { return f.mov; }))}
       ${estado.yo.es_admin ? "" : h`<p class="tenue">Solo se muestran sus movimientos.</p>`}
-      ${lista(movs, "No hay movimientos con esta placa.")}`);
+      ${lista(filas, "No hay movimientos con esta placa.")}`);
   }
 
   /* ---------- Más y cuentas ---------- */
@@ -698,10 +758,10 @@
   }
 
   /* ---------- Exportar ---------- */
-  async function exportar(movs) {
-    var subidos = movs.filter(function (m) { return !m.pendiente; });
+  async function exportar(filas) {
+    var subidos = filas.filter(function (f) { return !f.mov.pendiente; });
     var nombre = "contabilidad-" + L.hoy() + ".csv";
-    var archivo = new File([L.csvMovimientos(subidos, estado.cuentas, estado.usuarios)], nombre, { type: "text/csv" });
+    var archivo = new File([L.csvLibro(subidos, estado.cuentas, estado.usuarios)], nombre, { type: "text/csv" });
     /* En el iPhone instalado, "compartir" es la forma de guardar un archivo. */
     if (/iphone|ipad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files: [archivo] })) {
       try { await navigator.share({ files: [archivo] }); } catch (e) { /* cancelado */ }
@@ -719,7 +779,7 @@
     if (!boton) return;
     var accion = boton.dataset.accion;
     if (accion === "actualizar") { boton.disabled = true; await actualizar(); boton.disabled = false; }
-    if (accion === "exportar-todo") exportar(movimientosConPendientes());
+    if (accion === "exportar-todo") exportar(libro(""));
     if (accion === "exportar-filtro") exportar(filtrados());
     if (accion === "salir") {
       var n = estado.pendientes.length;
