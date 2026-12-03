@@ -48,6 +48,9 @@ Supabase de la página web (la conexión está en `js/config.js`).
   ingreso de quien recibe.
 - **Nada se borra.** Anular pide un motivo; cada corrección guarda cómo estaba
   antes (tabla `cont_historial`).
+- **Excel:** se descarga con el formato del libro de la empresa, una hoja por
+  caja y por mes ("Richard - Enero"). En *Codigo* va la placa y al final el
+  número del movimiento. Lo anulado y lo sin subir no sale.
 - La **foto** del recibo se agrega al anotar el movimiento. Queda privada.
 - Tener cuenta en el panel de la web **no** da acceso a la contabilidad.
 
@@ -62,7 +65,7 @@ Supabase de la página web (la conexión está en `js/config.js`).
 
 ## Recomendaciones
 
-- Exportar a Excel cada mes (Más → Exportar todo a Excel) como respaldo.
+- Exportar a Excel cada mes (Más → Excel completo) como respaldo.
 - Si alguien deja la empresa, quitarle el acceso con la línea comentada al
   final de `supabase/supabase-contabilidad-usuarios.sql`.
 - Si se cambia algo de la app, subir el número de `VERSION` en `sw.js`.

@@ -60,12 +60,21 @@ test("libro: número, ingreso, egreso y saldo de la caja", () => {
   /* el saldo final del libro coincide con el de la cuenta */
   assert.equal(L.libro(movs, cuentas, "e")[0].saldo, L.aplicarPendientes([{ id: "e", saldo: 1000 }], movs)[0].saldo);
 });
-test("csv: columnas del libro y protegido contra fórmulas", () => {
-  const cuentas = [{ id: "a", nombre: "Caja", propietario: null, saldo_inicial: 10 }];
-  const filas = L.libro([{ numero: 7, tipo: "egreso", valor: 5, cuenta_id: "a", concepto: '=HYPERLINK("x");y', fecha: "2026-12-02", creado_por: "u" }], cuentas, "");
-  const csv = L.csvLibro(filas, cuentas, [{ id: "u", nombre: "Ana" }]);
-  assert.ok(csv.startsWith("\uFEFFNúmero;Fecha;Concepto;Placa;Ingreso;Egreso;Saldo;"));
-  assert.ok(csv.includes(`7;2026-12-02;"'=HYPERLINK(""x"");y";;;5;5;Caja;Empresa;Ana`));
+test("excel: una hoja por caja y mes, con saldo de apertura", () => {
+  require("../js/excel-estilos.js"); require("../js/excel.js");
+  const cuentas = [{ id: "r", nombre: "Efectivo", propietario: "R", saldo_inicial: 100 }, { id: "s", nombre: "Efectivo", propietario: "S", saldo_inicial: 10 }];
+  const usuarios = [{ id: "R", nombre: "Richard" }, { id: "S", nombre: "Stiven" }];
+  const m = (numero, fecha, tipo, valor, cuenta_id, extra) => ({ numero, fecha, tipo, valor, cuenta_id, concepto: "=1+1 <x>", ...extra });
+  const movs = [m(1, "2026-01-05", "egreso", 30, "r"), m(2, "2026-02-01", "ingreso", 5, "r", { placa: "ABC123" }),
+    m(3, "2026-02-02", "egreso", 999, "r", { anulado: true }), m(4, "2026-01-07", "ingreso", 1, "s"), m(null, "2026-02-03", "egreso", 2, "r", { pendiente: true })];
+  const h = globalThis.Excel.hojas(movs, cuentas, usuarios, ["p:R", "p:S"], "");
+  assert.deepEqual(h.map(x => [x.nombre, x.inicio, x.filas.map(f => f.saldo)]),
+    [["Richard - Enero", 100, [70]], ["Stiven - Enero", 10, [11]], ["Richard - Febrero", 70, [75]]]);
+  assert.equal(globalThis.Excel.hojas(movs, cuentas, usuarios, ["p:R"], "2026-02").length, 1);
+  const bytes = globalThis.Excel.archivo(h);
+  assert.equal(String.fromCharCode(bytes[0], bytes[1]), "PK");
+  const crudo = Buffer.from(bytes).toString("utf8");
+  assert.ok(crudo.includes("=1+1 &lt;x&gt;") && !crudo.includes("<f>1+1") && crudo.includes("ABC123"));
 });
 
 function cola(items) {

@@ -11,7 +11,8 @@
     yo: null,                       // { id, nombre, es_admin }
     usuarios: [], cuentas: [], movimientos: [], pendientes: [],
     actualizado: null, sinConexion: false,
-    filtro: { mes: "", caja: "" }
+    filtro: { mes: "", caja: "" },
+    limite: 60
   };
 
   /* ---------- HTML seguro: todo lo interpolado se escapa ---------- */
@@ -239,10 +240,12 @@
         estado.yo = { id: yo.id, nombre: yo.nombre, es_admin: yo.es_admin };
         localStorage.setItem(CLAVE_PERFIL, JSON.stringify(estado.yo));
         Object.assign(estado, datos, { actualizado: Date.now(), sinConexion: false });
+        if (location.hash && location.hash !== "#inicio") location.hash = "#inicio"; else mostrar();
+        /* La copia se guarda después: con muchos movimientos tarda un poco. */
         await Almacen.guardarCopia(id, Object.assign({ actualizado: estado.actualizado }, datos));
         await leerPendientes();
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
-        if (location.hash && location.hash !== "#inicio") location.hash = "#inicio"; else mostrar();
+        refrescarPantalla();
         actualizar();
       } catch (err) {
         error.textContent = /invalid login/i.test(err.message) ? "Correo o contraseña incorrectos."
@@ -312,6 +315,7 @@
     vista.querySelectorAll("[data-cuenta]").forEach(function (a) {
       a.addEventListener("click", function () {
         estado.filtro = { mes: "", caja: a.dataset.cuenta };
+        estado.limite = 60;
       });
     });
   }
@@ -356,18 +360,21 @@
       </div>
       ${cajaTotales(filas.map(function (x) { return x.mov; }))}
       <p class="tenue">${f.caja ? "Saldo de " + nombreCaja(f.caja) : "El saldo es el de la caja de cada cuenta"} después de cada movimiento.</p>
-      ${estado.yo.es_admin && filas.length ? h`<button class="boton neutro" data-accion="exportar-filtro">Exportar esta lista a Excel</button>` : ""}
-      ${lista(filas, "No hay movimientos con ese filtro.")}`);
+      ${estado.yo.es_admin && filas.length ? h`<button class="boton neutro" data-accion="exportar-filtro">Descargar en Excel</button>` : ""}
+      ${lista(filas.slice(0, estado.limite), "No hay movimientos con ese filtro.")}
+      ${filas.length > estado.limite ? h`<button class="boton neutro" id="ver-mas">Ver más (faltan ${filas.length - estado.limite})</button>` : ""}`);
+    var mas = $("#ver-mas");
+    if (mas) mas.addEventListener("click", function () { estado.limite += 100; movimientos(); });
     [["#f-mes", "mes"], ["#f-caja", "caja"]].forEach(function (par) {
       var s = $(par[0]);
-      s.addEventListener("change", function () { estado.filtro[par[1]] = s.value; movimientos(); });
+      s.addEventListener("change", function () { estado.filtro[par[1]] = s.value; estado.limite = 60; movimientos(); });
     });
   }
 
   /* ---------- Nuevo movimiento / corrección ---------- */
   var CONCEPTOS = {
     ingreso: ["Venta", "Abono de cliente", "Separación", "Comisión"],
-    egreso: ["Compra", "Taller", "Lavado", "Gasolina", "SOAT", "Tecnomecánica", "Trámite de traspaso", "Impuestos", "Parqueadero"]
+    egreso: ["Compra", "Taller", "Lavado", "Gasolina", "SOAT", "Tecnomecánica", "Impuestos", "Parqueadero"]
   };
   function opcionesCuentas(lista, elegido) {
     var grupos = new Map();
@@ -699,7 +706,9 @@
         ${estado.actualizado ? "Última actualización: " + new Date(estado.actualizado).toLocaleString("es-CO") : ""}</p>
       <button class="boton neutro" data-accion="actualizar">Actualizar ahora</button>
       ${estado.yo.es_admin ? h`<a class="boton neutro" href="#cuentas">Cuentas</a>
-        <button class="boton neutro" data-accion="exportar-todo">Exportar todo a Excel</button>` : ""}
+        <section><h2>Descargar en Excel</h2>
+          ${cajasConCuentas().map(function (k) { return h`<button class="boton neutro" data-accion="excel" data-caja="${k}">Excel de ${nombreCaja(k)}</button>`; })}
+          <button class="boton neutro" data-accion="excel">Excel completo (todas las cajas)</button></section>` : ""}
       ${instalada ? "" : h`<div class="nota"><strong>Instalar en el celular</strong>
         <p><b>iPhone:</b> en Safari, botón Compartir → “Agregar a inicio”.</p>
         <p><b>Android:</b> en Chrome, menú ⋮ → “Instalar app” o “Agregar a pantalla principal”.</p></div>`}
@@ -758,10 +767,18 @@
   }
 
   /* ---------- Exportar ---------- */
-  async function exportar(filas) {
-    var subidos = filas.filter(function (f) { return !f.mov.pendiente; });
-    var nombre = "contabilidad-" + L.hoy() + ".csv";
-    var archivo = new File([L.csvLibro(subidos, estado.cuentas, estado.usuarios)], nombre, { type: "text/csv" });
+  function cajasConCuentas() {
+    var claves = new Set(estado.cuentas.map(function (c) { return "p:" + (c.propietario || "empresa"); }));
+    return Array.from(claves).sort(function (a, b) { return nombreCaja(a).localeCompare(nombreCaja(b)); });
+  }
+  /* Una hoja por caja y por mes, con el formato del libro de la empresa. */
+  async function exportar(caja, mes) {
+    var hojas = Excel.hojas(movimientosConPendientes(), estado.cuentas, estado.usuarios, caja ? [caja] : cajasConCuentas(), mes);
+    if (!hojas.length) return avisar("No hay movimientos para descargar.", true);
+    var quien = caja ? nombreCaja(caja) : "completa";
+    var nombre = ("Contabilidad TCTA " + quien + " " + (mes || L.hoy())).replace(/[^\wáéíóúñÁÉÍÓÚÑ -]+/g, " ") + ".xlsx";
+    var tipo = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    var archivo = new File([Excel.archivo(hojas)], nombre, { type: tipo });
     /* En el iPhone instalado, "compartir" es la forma de guardar un archivo. */
     if (/iphone|ipad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files: [archivo] })) {
       try { await navigator.share({ files: [archivo] }); } catch (e) { /* cancelado */ }
@@ -779,8 +796,8 @@
     if (!boton) return;
     var accion = boton.dataset.accion;
     if (accion === "actualizar") { boton.disabled = true; await actualizar(); boton.disabled = false; }
-    if (accion === "exportar-todo") exportar(libro(""));
-    if (accion === "exportar-filtro") exportar(filtrados());
+    if (accion === "excel") exportar(boton.dataset.caja || "", "");
+    if (accion === "exportar-filtro") exportar(estado.filtro.caja, estado.filtro.mes);
     if (accion === "salir") {
       var n = estado.pendientes.length;
       var texto = n ? "Hay " + n + " movimiento(s) sin subir. Quedan en este celular y se suben cuando vuelva a entrar con la misma cuenta. ¿Cerrar sesión?"
@@ -792,8 +809,14 @@
   /* ---------- Arranque ---------- */
   window.addEventListener("online", actualizar);
   window.addEventListener("offline", function () { if (estado.yo) { estado.sinConexion = true; refrescarPantalla(); } });
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) actualizar(); });
-  setInterval(function () { if (!document.hidden) actualizar(); }, 60000);
+  /* Se baja todo de nuevo solo si hay algo por subir o la copia ya está vieja. */
+  function revisar(minutos) {
+    if (document.hidden || !estado.yo) return;
+    var porSubir = estado.pendientes.some(function (p) { return !p.error; });
+    if (porSubir || !estado.actualizado || Date.now() - estado.actualizado > minutos * 60000) actualizar();
+  }
+  document.addEventListener("visibilitychange", function () { revisar(1); });
+  setInterval(function () { revisar(5); }, 60000);
 
   (async function arrancar() {
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});

@@ -161,41 +161,11 @@
     return "rechazado";
   }
 
-  /* Excel en español de Colombia: separador ";" y marca BOM para las tildes. */
-  function celda(v) {
-    if (typeof v === "number") return String(v);
-    var s = String(v === null || v === undefined ? "" : v);
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-    return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-  }
-
-  /* filas = resultado de libro(). En Excel van de la más antigua a la más nueva. */
-  function csvLibro(filas, cuentas, usuarios) {
-    var porId = function (lista) { return new Map(lista.map(function (x) { return [x.id, x]; })); };
-    var c = porId(cuentas), u = porId(usuarios);
-    var nombreUsuario = function (id) { return u.has(id) ? u.get(id).nombre : ""; };
-    var salida = [["Número", "Fecha", "Concepto", "Placa", "Ingreso", "Egreso", "Saldo",
-                   "Cuenta", "Caja de", "Registrado por", "Estado", "Motivo de anulación", "Tiene foto"]];
-    filas.slice().reverse().forEach(function (f) {
-      var m = f.mov, x = c.get(m.cuenta_id);
-      var vale = function (n) { return n && !m.anulado ? n : ""; };
-      salida.push([
-        m.numero ? Number(m.numero) : "", m.fecha, m.concepto, m.placa || "",
-        vale(f.ingreso), vale(f.egreso), f.saldo === null ? "" : f.saldo,
-        x ? x.nombre : "", x ? (x.propietario ? nombreUsuario(x.propietario) : "Empresa") : "",
-        nombreUsuario(m.creado_por),
-        m.anulado ? "ANULADO (" + miles(m.valor) + ")" : "Vigente",
-        m.motivo_anulacion || "", m.foto_path ? "Sí" : "No"
-      ]);
-    });
-    return "\uFEFF" + salida.map(function (f) { return f.map(celda).join(";"); }).join("\r\n");
-  }
-
   g.Logica = {
     normalizarPlaca: normalizarPlaca, placaHabitual: placaHabitual, leerValor: leerValor,
     miles: miles, pesos: pesos, hoy: hoy, fechaCorta: fechaCorta,
     validarMovimiento: validarMovimiento, efecto: efecto, aplicarPendientes: aplicarPendientes,
     totales: totales, ordenar: ordenar, libro: libro, resumenPlacas: resumenPlacas,
-    clasificarError: clasificarError, csvLibro: csvLibro
+    clasificarError: clasificarError
   };
 })(globalThis);
