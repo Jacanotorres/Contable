@@ -90,6 +90,13 @@ test("excel de carros: resumen y una hoja por placa", () => {
   assert.ok(crudo.includes("=cmd &lt;b&gt;") && !crudo.includes("<f>cmd") && crudo.includes("SUM(E4:E4)") && crudo.includes("Ingresos de las cajas"));
 });
 
+test("carros archivados van aparte de activos y vendidos", () => {
+  assert.equal(L.pestanaDeCarro({ estado: "activo" }), "activo");
+  assert.equal(L.pestanaDeCarro({ estado: "vendido" }), "vendido");
+  assert.equal(L.pestanaDeCarro({ estado: "vendido", archivado: true }), "archivado");
+  assert.equal(L.pestanaDeCarro({ estado: "activo", archivado: false }), "activo");
+});
+
 test("los traspasos anulados no se muestran", () => {
   const movs = [{ id: 1, tipo: "traspaso", anulado: true }, { id: 2, tipo: "egreso", anulado: true }, { id: 3, tipo: "ingreso" }];
   assert.deepEqual(L.visibles(movs).map(m => m.id), [2, 3]);

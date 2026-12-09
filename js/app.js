@@ -9,7 +9,7 @@
   var saliendo = Promise.resolve();  // cerrar sesión en curso: no se puede entrar antes de que termine
 
   var CLAVE_PERFIL = "cont.perfil";
-  var VERSION_APP = "5";   // la misma de VERSION en sw.js
+  var VERSION_APP = "6";   // la misma de VERSION en sw.js
   var estado = {
     yo: null,                       // { id, nombre, es_admin }
     usuarios: [], cuentas: [], movimientos: [], pendientes: [],
@@ -164,7 +164,8 @@
     if (FORMULARIOS.indexOf(r.nombre) !== -1 && vista.querySelector("form")) return;
     if (r.nombre === "mov" && vista.querySelector("#form-anular:not([hidden]), #zona-foto img")) return;
     if (r.nombre === "placas" && vista.querySelector("#buscar")) return pintarListaPlacas();
-    if (r.nombre === "inicio" && estado.yo.es_admin && vista.querySelector("#buscar-carro")) return extras.pintarLista();
+    /* Solo se evita repintar todo si la persona está escribiendo en el buscador. */
+    if (r.nombre === "inicio" && estado.yo.es_admin && document.activeElement && document.activeElement.id === "buscar-carro") return extras.pintarLista();
     mostrar();
   }
   function mostrar() {
@@ -894,7 +895,7 @@
   function exportarCarros(placa) {
     var costos = extras.costos();
     var elegidos = Array.from(costos.values()).filter(function (r) {
-      return placa ? r.vehiculo.placa === placa : r.vehiculo.estado === "activo";
+      return placa ? r.vehiculo.placa === placa : L.pestanaDeCarro(r.vehiculo) === "activo";
     }).sort(function (a, b) { return a.vehiculo.placa.localeCompare(b.vehiculo.placa); });
     if (!elegidos.length) return avisar("No hay carros para descargar.", true);
     var carros = elegidos.map(function (r) {

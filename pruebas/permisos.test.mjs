@@ -216,3 +216,17 @@ assert.equal((await db.query(`delete from cont_vehiculos where placa = 'QQQ000'`
 await db.query(`update cont_movimientos set rubro_id = '${comb}' where creado_por='${B}' and placa='ZZZ999'`);
 assert.equal(Number((await q(`select count(*) n from cont_historial where movimiento_id in (select id from cont_movimientos where placa='ZZZ999')`))[0].n), 1);
 ok("un carro con historia no se borra; clasificar a mano deja historial");
+
+/* Actualización 4: carros archivados. */
+await db.exec("reset role");
+const act4 = fs.readFileSync(R + "/supabase-contabilidad-actualizacion-4.sql", "utf8");
+await db.exec(act4); const fin4 = await db.exec(act4);
+assert.ok(fin4.at(-1).rows.length >= 1);
+assert.equal((await q(`select count(*)::int n from cont_vehiculos where archivado`))[0].n, 0);
+await como(A);
+await db.query(`update cont_vehiculos set archivado = true where placa in ('ABC123','ZZZ999')`);
+assert.equal((await q(`select count(*)::int n from cont_vehiculos where archivado`))[0].n, 2);
+assert.equal(Number((await q(`select count(*) n from cont_movimientos where placa='ABC123'`))[0].n) > 0, true);
+await como(B);
+assert.equal((await db.query(`update cont_vehiculos set archivado = false`)).affectedRows, 0);
+ok("archivar es solo del administrador, conserva el historial y la actualización se puede repetir");

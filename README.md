@@ -22,10 +22,12 @@ Supabase de la página web (la conexión está en `js/config.js`).
 6. **Actualización 3.** Pegar `supabase/supabase-contabilidad-actualizacion-3.sql`
    en el SQL Editor y dar Run. Crea los rubros, los carros (a partir de las
    placas ya anotadas) y las tablas de costos, que solo ve el administrador.
-7. **Publicar.** Es una página estática, sin compilación: se publica la raíz
+7. **Actualización 4.** Pegar `supabase/supabase-contabilidad-actualizacion-4.sql`
+   en el SQL Editor y dar Run. Permite archivar carros.
+8. **Publicar.** Es una página estática, sin compilación: se publica la raíz
    de este repositorio en un hosting con HTTPS (GitHub Pages, Vercel o
    Netlify). El enlace que entregue el hosting es el de la app.
-8. **Cuentas.** El administrador entra a la app → Más → Cuentas, pone en cada
+9. **Cuentas.** El administrador entra a la app → Más → Cuentas, pone en cada
    caja la plata que hay hoy (saldo inicial) y crea Nequi y bancos.
 
 ## Carros, costos y rubros
@@ -40,6 +42,11 @@ modelo) tiene su propia contabilidad.
   crea solo, sin marca ni modelo, y el administrador lo completa.
 - **Vendidos:** al marcar un carro como vendido (precio y fecha) pasa a
   *Vendidos* con su utilidad o pérdida: precio de venta menos costo real.
+- **Archivados:** los carros que ya no importan (por ejemplo, los de antes de
+  empezar la contabilidad formal) se archivan, uno a uno desde su ficha o
+  varios a la vez con *Elegir varios para archivar*. Dejan de salir en Activos
+  y Vendidos y de sumar en lo invertido, pero conservan todo su historial y se
+  pueden sacar del archivo cuando se quiera.
 - **Rubros:** cada ingreso y egreso se clasifica en un rubro (transporte,
   combustible, parqueadero, trámites, oficina...). El administrador ve el
   informe por mes y por caja en *Rubros*, y agrega o desactiva rubros en

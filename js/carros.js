@@ -10,7 +10,7 @@
   g.Carros = {
     instalar: function (ctx) {
       var L = ctx.L, h = ctx.h, Html = ctx.Html, e = ctx.estado, $ = ctx.$;
-      e.carros = { estado: "activo", q: "" };
+      e.carros = { estado: "activo", q: "", sel: null };
       e.filtroRubros = { mes: "", caja: "" };
 
       /* ---------- Utilidades ---------- */
@@ -39,49 +39,70 @@
       }
 
       /* ---------- Lista de carros ---------- */
-      function tarjetaCarro(r) {
+      function contenidoCarro(r) {
         var v = r.vehiculo, vendido = v.estado === "vendido";
         var columnas = vendido
           ? [["Costo real", L.pesos(r.costoReal), ""], ["Venta", r.precioVenta === null ? "—" : L.pesos(r.precioVenta), ""],
              ["Utilidad", r.utilidad === null ? "—" : L.pesos(r.utilidad), r.utilidad !== null && r.utilidad < 0 ? "egreso" : "ingreso"]]
           : [["Compra", r.compra ? L.pesos(r.compra) : "—", ""], ["Gastos", L.pesos(r.gastosAdmin + r.gastosCaja), ""],
              ["Costo real", L.pesos(r.costoReal), ""]];
-        return h`<a class="asiento" href="#carro/${v.placa}">
-          <div class="asiento-arriba"><span class="placa">${v.placa}</span>
-            ${!vendido && !r.compra ? h`<span class="marca">Falta el costo</span>` : ""}</div>
+        return h`<div class="asiento-arriba"><span class="placa">${v.placa}</span>
+            ${v.archivado && vendido ? h`<span class="marca gris">Vendido</span>` : ""}
+            ${!vendido && !v.archivado && !r.compra ? h`<span class="marca">Falta el costo</span>` : ""}</div>
           <strong>${titulo(v)}</strong>
           <small>${r.cantidad} ${r.cantidad === 1 ? "movimiento" : "movimientos"}${r.ultima ? " · último " + L.fechaCorta(r.ultima) : ""}</small>
           <div class="columnas">${columnas.map(function (c) {
             return h`<div><small>${c[0]}</small><b class="${c[2]}">${c[1]}</b></div>`;
-          })}</div></a>`;
+          })}</div>`;
+      }
+      function tarjetaCarro(r) {
+        var v = r.vehiculo;
+        if (e.carros.sel) {
+          var on = e.carros.sel.has(v.placa);
+          return h`<button type="button" class="asiento elegible ${on ? "elegido" : ""}" data-carros="elegir" data-placa="${v.placa}"
+            aria-pressed="${on}">${contenidoCarro(r)}</button>`;
+        }
+        return h`<a class="asiento" href="#carro/${v.placa}">${contenidoCarro(r)}</a>`;
       }
 
       function filasCarros() {
         var q = L.normalizarPlaca(e.carros.q), txt = e.carros.q.trim().toLowerCase();
         return Array.from(costos().values()).filter(function (r) {
           var v = r.vehiculo;
-          if (v.estado !== e.carros.estado) return false;
+          if (L.pestanaDeCarro(v) !== e.carros.estado) return false;
           if (!txt) return true;
           return (q && v.placa.indexOf(q) !== -1) || titulo(v).toLowerCase().indexOf(txt) !== -1;
         }).sort(function (a, b) { return b.ultima.localeCompare(a.ultima) || a.vehiculo.placa.localeCompare(b.vehiculo.placa); });
       }
 
       function pintarLista() {
-        var filas = filasCarros();
+        var filas = filasCarros(), sel = e.carros.sel, archivados = e.carros.estado === "archivado";
         $("#lista-carros").innerHTML = ctx.escapar(filas.length
           ? h`<div class="asientos">${filas.map(tarjetaCarro)}</div>`
           : h`<p class="vacio">${e.carros.q ? "No hay carros con esa búsqueda." :
-              e.carros.estado === "activo" ? "No hay carros activos." : "Todavía no hay carros vendidos."}</p>`);
+              e.carros.estado === "activo" ? "No hay carros activos." :
+              e.carros.estado === "vendido" ? "Todavía no hay carros vendidos." : "No hay carros archivados."}</p>`);
+        $("#acciones-lista").innerHTML = ctx.escapar(!filas.length ? "" : sel
+          ? h`<div class="seleccion"><strong>${sel.size} ${sel.size === 1 ? "elegido" : "elegidos"}</strong>
+              <button type="button" class="enlace" data-carros="elegir-todos">Elegir todos los de la lista</button>
+              <div class="acciones">
+                <button type="button" class="boton primario" data-carros="archivar-elegidos" ${sel.size ? "" : new Html("disabled")}>
+                  ${archivados ? "Sacar del archivo" : "Archivar"} (${sel.size})</button>
+                <button type="button" class="boton neutro" data-carros="cancelar-elegir">Cancelar</button></div></div>`
+          : h`<button type="button" class="boton neutro" data-carros="modo-elegir">${archivados ? "Elegir varios para sacar del archivo" : "Elegir varios para archivar"}</button>`);
       }
 
       function inicio() {
         if (!e.rubros.length && !e.vehiculos.length) return sinTablas();
         var todos = Array.from(costos().values());
-        var activos = todos.filter(function (r) { return r.vehiculo.estado === "activo"; });
-        var vendidos = todos.length - activos.length;
+        var de = function (p) { return todos.filter(function (r) { return L.pestanaDeCarro(r.vehiculo) === p; }); };
+        var activos = de("activo"), vendidos = de("vendido").length, archivados = de("archivado").length;
         var invertido = activos.reduce(function (s, r) { return s + r.costoReal; }, 0);
         var sinCosto = activos.filter(function (r) { return !r.compra; }).length;
         var sinDatos = activos.filter(function (r) { return !r.vehiculo.marca; }).length;
+        var pestana = function (clave, texto, n) {
+          return h`<button type="button" role="tab" data-carros="pestana" data-estado="${clave}" aria-selected="${e.carros.estado === clave}">${texto} (${n})</button>`;
+        };
         ctx.pintar(h`
           ${ctx.cabecera("Hola, " + e.yo.nombre)}
           ${ctx.franjaEstado()}
@@ -93,10 +114,10 @@
             <a class="boton neutro" href="#gasto/nuevo">+ Gasto a un carro</a>
           </div>
           <div class="pestanas" role="tablist">
-            <button type="button" role="tab" data-carros="pestana" data-estado="activo" aria-selected="${e.carros.estado === "activo"}">Activos (${activos.length})</button>
-            <button type="button" role="tab" data-carros="pestana" data-estado="vendido" aria-selected="${e.carros.estado === "vendido"}">Vendidos (${vendidos})</button>
+            ${pestana("activo", "Activos", activos.length)}${pestana("vendido", "Vendidos", vendidos)}${pestana("archivado", "Archivados", archivados)}
           </div>
           <input id="buscar-carro" type="search" placeholder="Buscar placa, marca o modelo" aria-label="Buscar carro" autocomplete="off" value="${e.carros.q}">
+          <div id="acciones-lista"></div>
           <div id="lista-carros"></div>
           <button class="boton neutro" data-carros="excel-activos">Descargar los carros activos en Excel</button>`);
         $("#buscar-carro").addEventListener("input", function (ev) { e.carros.q = ev.target.value; pintarLista(); });
@@ -121,7 +142,7 @@
           ${ctx.cabecera("Placa " + placa, "#inicio")}
           ${ctx.franjaEstado()}
           <div class="saldo-total"><small>${titulo(v)}${v.color ? " · " + v.color : ""}</small>
-            <b>${L.pesos(r.costoReal)}</b><small>Costo real${vendido ? " · vendido" : " · activo"}</small></div>
+            <b>${L.pesos(r.costoReal)}</b><small>Costo real${vendido ? " · vendido" : " · activo"}${v.archivado ? " · archivado" : ""}</small></div>
           <div class="acciones">
             <a class="boton primario" href="#gasto/${v.placa}">+ Gasto</a>
             <a class="boton neutro" href="#carro-editar/${v.placa}">Editar datos</a>
@@ -129,6 +150,9 @@
           ${vendido
             ? h`<button class="boton neutro" data-carros="reabrir" data-placa="${v.placa}">Volver a activos</button>`
             : h`<a class="boton neutro" href="#vendido/${v.placa}">Marcar como vendido</a>`}
+          ${v.archivado
+            ? h`<button class="boton neutro" data-carros="desarchivar" data-ids="${v.id}">Sacar de archivados</button>`
+            : h`<button class="boton neutro" data-carros="archivar" data-ids="${v.id}">Archivar este carro</button>`}
           <dl class="datos">
             ${fila("Costo de compra", r.compra ? L.pesos(r.compra) + (r.fin && r.fin.fecha_compra ? " · " + L.fechaCorta(r.fin.fecha_compra) : "") : "Sin anotar")}
             ${fila("Gastos anotados por el administrador", L.pesos(r.gastosAdmin))}
@@ -229,7 +253,7 @@
           <form id="form-gasto" novalidate>
             <label>Placa del carro<input name="placa" class="mayus grande" list="placas-carros" maxlength="8" autocomplete="off"
               autocapitalize="characters" spellcheck="false" placeholder="ABC123" value="${placa}"></label>
-            <datalist id="placas-carros">${e.vehiculos.filter(function (x) { return x.estado === "activo"; }).map(function (x) {
+            <datalist id="placas-carros">${e.vehiculos.filter(function (x) { return x.estado === "activo" && !x.archivado; }).map(function (x) {
               return h`<option value="${x.placa}" label="${titulo(x)}"></option>`; })}</datalist>
             <small class="ayuda" id="ayuda-carro"></small>
             <label>Rubro<select name="rubro"><option value="">Elija…</option>${ctx.opciones(rubros.map(function (x) { return [x.id, x.nombre]; }), "")}</select></label>
@@ -389,7 +413,31 @@
         if (!b) return;
         var accion = b.dataset.carros;
         try {
-          if (accion === "pestana") { e.carros.estado = b.dataset.estado; inicio(); }
+          if (accion === "pestana") { e.carros.estado = b.dataset.estado; e.carros.sel = null; inicio(); }
+          else if (accion === "modo-elegir") { e.carros.sel = new Set(); pintarLista(); }
+          else if (accion === "cancelar-elegir") { e.carros.sel = null; pintarLista(); }
+          else if (accion === "elegir") {
+            var pl = b.dataset.placa;
+            if (e.carros.sel.has(pl)) e.carros.sel.delete(pl); else e.carros.sel.add(pl);
+            pintarLista();
+          } else if (accion === "elegir-todos") {
+            filasCarros().forEach(function (r) { e.carros.sel.add(r.vehiculo.placa); });
+            pintarLista();
+          } else if (accion === "archivar-elegidos") {
+            var volver = e.carros.estado === "archivado";
+            var ids = filasCarros().filter(function (r) { return e.carros.sel.has(r.vehiculo.placa); })
+              .map(function (r) { return r.vehiculo.id; });
+            if (!ids.length) return;
+            if (!volver && !confirm("¿Archivar " + ids.length + (ids.length === 1 ? " carro" : " carros") + "? Dejan de aparecer en Activos y Vendidos; su historial se conserva.")) return;
+            await ctx.Api.archivarVehiculos(ids, !volver);
+            e.carros.sel = null;
+            await ctx.actualizar();
+            ctx.avisar(volver ? "Listo: volvieron de los archivados." : "Carros archivados.");
+          } else if (accion === "archivar" || accion === "desarchivar") {
+            await ctx.Api.archivarVehiculos([b.dataset.ids], accion === "archivar");
+            await ctx.actualizar();
+            ctx.avisar(accion === "archivar" ? "Carro archivado." : "El carro salió de los archivados.");
+          }
           else if (accion === "excel-activos") ctx.exportarCarros(null);
           else if (accion === "excel-carro") ctx.exportarCarros(b.dataset.placa);
           else if (accion === "ver-rubro") {
@@ -426,7 +474,8 @@
             await ctx.actualizar();
           }
         } catch (err) {
-          ctx.avisar(L.clasificarError(err) === "reintentar" ? "No hay conexión." : err.message, true);
+          ctx.avisar(L.clasificarError(err) === "reintentar" ? "No hay conexión."
+            : /archivado/i.test(err.message) ? "Falta ejecutar la actualización 4 en Supabase (carros archivados)." : err.message, true);
         }
       });
 

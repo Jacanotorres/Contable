@@ -201,6 +201,11 @@
     return salida;
   }
 
+  /* En qué pestaña de Carros se ve: archivado es aparte de activo o vendido. */
+  function pestanaDeCarro(v) {
+    return v.archivado ? "archivado" : v.estado === "vendido" ? "vendido" : "activo";
+  }
+
   /* Todo lo que se le ha anotado a un carro, lo más reciente primero. */
   function partidasDeCarro(vehiculo, gastos, movs) {
     var lista = [];
@@ -243,7 +248,7 @@
   }
 
   g.Logica = {
-    costosPorPlaca: costosPorPlaca, partidasDeCarro: partidasDeCarro,
+    costosPorPlaca: costosPorPlaca, pestanaDeCarro: pestanaDeCarro, partidasDeCarro: partidasDeCarro,
     gastosPorRubro: gastosPorRubro, resumenRubros: resumenRubros,
     normalizarPlaca: normalizarPlaca, placaHabitual: placaHabitual, leerValor: leerValor,
     miles: miles, pesos: pesos, hoy: hoy, fechaCorta: fechaCorta,

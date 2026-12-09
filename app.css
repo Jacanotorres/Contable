@@ -140,8 +140,8 @@ nav#barra a.central span{background:var(--amarillo);color:#0A0A0A;border-radius:
 #aviso.error{background:var(--rojo);}
 
 /* ---------- Carros, rubros ---------- */
-.pestanas{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:14px 0 10px;}
-.pestanas button{background:var(--tarjeta);color:var(--tenue);border:1px solid var(--linea);border-radius:12px;padding:12px 6px;font:inherit;font-weight:700;}
+.pestanas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0 10px;}
+.pestanas button{background:var(--tarjeta);color:var(--tenue);border:1px solid var(--linea);border-radius:12px;padding:12px 4px;font:inherit;font-size:14px;font-weight:700;}
 .pestanas button[aria-selected=true]{background:var(--amarillo);border-color:var(--amarillo);color:#0A0A0A;}
 #buscar-carro,#buscar{margin-bottom:10px;}
 .datos .total{background:#202020;}
@@ -152,3 +152,10 @@ button.enlace{background:none;border:0;color:var(--amarillo);font:inherit;font-s
 .barra-rubro{background-image:linear-gradient(#2a2a14,#2a2a14);background-repeat:no-repeat;background-position:left;background-size:0 100%;}
 .acciones .boton{margin-top:0;}
 a.carro{display:block;}
+
+button.asiento.elegible{width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;display:block;}
+button.asiento.elegido{border-color:var(--amarillo);box-shadow:inset 0 0 0 2px var(--amarillo);}
+.seleccion{background:var(--tarjeta);border:1px solid var(--amarillo);border-radius:14px;padding:12px 14px;margin:10px 0;position:sticky;top:6px;z-index:3;}
+.seleccion .acciones{margin-top:8px;}
+.seleccion .boton{margin-top:0;}
+.boton:disabled{opacity:.45;}

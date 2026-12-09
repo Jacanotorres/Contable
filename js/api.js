@@ -134,6 +134,12 @@
         "No tiene permiso para anotar costos.");
     },
 
+    /* Archivar o sacar del archivo a varios carros a la vez. */
+    async archivarVehiculos(ids, archivado) {
+      var filas = exigir(await cliente.from("cont_vehiculos").update({ archivado: archivado }).in("id", ids).select("id"));
+      if (filas.length !== ids.length) throw new Error("No tiene permiso para archivar carros.");
+    },
+
     async eliminarVehiculo(id) {
       await unaFila(cliente.from("cont_vehiculos").delete().eq("id", id).select("id"),
         "Este carro ya tiene movimientos o gastos y no se puede eliminar.");
