@@ -166,7 +166,85 @@
     return "rechazado";
   }
 
+  /* ---------- Carros: costo real, venta y utilidad ---------- */
+
+  /* Un resumen por placa. Costo real = compra + gastos que anotó el
+     administrador + egresos que Richard y Stiven anotaron con esa placa. */
+  function costosPorPlaca(vehiculos, finanzas, gastos, movs) {
+    var finDe = new Map(finanzas.map(function (f) { return [f.vehiculo_id, f]; }));
+    var placaDe = new Map(vehiculos.map(function (v) { return [v.id, v.placa]; }));
+    var salida = new Map();
+    vehiculos.forEach(function (v) {
+      salida.set(v.placa, { vehiculo: v, fin: finDe.get(v.id) || null, compra: 0, gastosAdmin: 0,
+                            gastosCaja: 0, ingresosCaja: 0, cantidad: 0, ultima: "" });
+    });
+    var tocar = function (r, fecha) { r.cantidad++; if (fecha > r.ultima) r.ultima = fecha; };
+    gastos.forEach(function (g) {
+      var r = g.anulado ? null : salida.get(placaDe.get(g.vehiculo_id));
+      if (!r) return;
+      r.gastosAdmin += Number(g.valor); tocar(r, g.fecha);
+    });
+    movs.forEach(function (m) {
+      if (!m.placa || m.anulado || m.pendiente || m.rechazo) return;
+      var r = salida.get(m.placa);
+      if (!r) return;
+      if (m.tipo === "egreso") r.gastosCaja += m.valor;
+      else if (m.tipo === "ingreso") r.ingresosCaja += m.valor;
+      tocar(r, m.fecha);
+    });
+    salida.forEach(function (r) {
+      r.compra = r.fin && r.fin.costo_compra ? Number(r.fin.costo_compra) : 0;
+      r.costoReal = r.compra + r.gastosAdmin + r.gastosCaja;
+      r.precioVenta = r.fin && r.fin.precio_venta !== null && r.fin.precio_venta !== undefined ? Number(r.fin.precio_venta) : null;
+      r.utilidad = r.precioVenta === null ? null : r.precioVenta - r.costoReal;
+    });
+    return salida;
+  }
+
+  /* Todo lo que se le ha anotado a un carro, lo más reciente primero. */
+  function partidasDeCarro(vehiculo, gastos, movs) {
+    var lista = [];
+    gastos.forEach(function (g) {
+      if (g.vehiculo_id !== vehiculo.id) return;
+      lista.push({ origen: "admin", tipo: "egreso", id: g.id, fecha: g.fecha, concepto: g.concepto,
+                   rubro_id: g.rubro_id, valor: Number(g.valor), anulado: !!g.anulado, motivo: g.motivo_anulacion });
+    });
+    movs.forEach(function (m) {
+      if (m.placa !== vehiculo.placa || m.pendiente || m.rechazo) return;
+      lista.push({ origen: "caja", tipo: m.tipo, id: m.id, fecha: m.fecha, concepto: m.concepto,
+                   rubro_id: m.rubro_id, valor: m.valor, anulado: !!m.anulado, cuenta_id: m.cuenta_id,
+                   creado_por: m.creado_por, numero: m.numero });
+    });
+    return lista.sort(function (a, b) { return String(b.fecha).localeCompare(String(a.fecha)); });
+  }
+
+  /* Gastos de un carro agrupados por rubro (null = sin rubro). */
+  function gastosPorRubro(partidas) {
+    var mapa = new Map();
+    partidas.forEach(function (p) {
+      if (p.anulado || p.tipo !== "egreso") return;
+      var k = p.rubro_id || null;
+      mapa.set(k, (mapa.get(k) || 0) + p.valor);
+    });
+    return Array.from(mapa, function (par) { return { rubro_id: par[0], total: par[1] }; })
+      .sort(function (a, b) { return b.total - a.total; });
+  }
+
+  /* Informe por rubro de los movimientos de las cajas. */
+  function resumenRubros(movs, tipo) {
+    var mapa = new Map();
+    movs.forEach(function (m) {
+      if (m.tipo !== tipo || m.anulado || m.rechazo) return;
+      var k = m.rubro_id || null, x = mapa.get(k) || { rubro_id: k, total: 0, cantidad: 0 };
+      x.total += m.valor; x.cantidad++;
+      mapa.set(k, x);
+    });
+    return Array.from(mapa.values()).sort(function (a, b) { return b.total - a.total; });
+  }
+
   g.Logica = {
+    costosPorPlaca: costosPorPlaca, partidasDeCarro: partidasDeCarro,
+    gastosPorRubro: gastosPorRubro, resumenRubros: resumenRubros,
     normalizarPlaca: normalizarPlaca, placaHabitual: placaHabitual, leerValor: leerValor,
     miles: miles, pesos: pesos, hoy: hoy, fechaCorta: fechaCorta,
     validarMovimiento: validarMovimiento, efecto: efecto, aplicarPendientes: aplicarPendientes,

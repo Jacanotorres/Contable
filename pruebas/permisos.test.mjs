@@ -156,3 +156,63 @@ await falla(mov("traspaso", 5, ids.B, ids.C, { por: A }), /cont_solo_ingreso_egr
 await db.query(mov("egreso", 5, ids.B, null, { por: A }));
 assert.equal((await saldos()).C, 700);
 ok("los traspasos viejos quedan anulados y no se aceptan nuevos");
+
+/* Actualización 3: carros, costos y rubros. */
+await db.exec("reset role");
+await db.exec(`update cont_usuarios set activo = true where id = '${B}'`);
+const act3 = fs.readFileSync(R + "/supabase-contabilidad-actualizacion-3.sql", "utf8");
+await db.exec(act3); const fin3 = await db.exec(act3);
+assert.equal(Number(fin3.at(-1).rows[0].rubros), 25);
+const cuentaB = (await q(`select id from cont_cuentas where nombre = 'B'`))[0].id;
+const rub = async (tipo, nombre) => (await q(`select id from cont_rubros where tipo='${tipo}' and nombre='${nombre}'`))[0].id;
+ok("la actualización 3 crea los rubros y se puede repetir");
+
+await como(null, "anon");
+for (const t of ["cont_rubros", "cont_vehiculos", "cont_vehiculo_finanzas", "cont_vehiculo_gastos"]) await falla(`select * from ${t}`, /permission denied/);
+
+await como(B);
+const comb = await rub("egreso", "Combustible"), vta = await rub("ingreso", "Venta o abono de cliente");
+assert.equal((await q(`select * from cont_rubros`)).length, 25);
+await db.query(`insert into cont_movimientos(tipo,valor,cuenta_id,placa,concepto,fecha,rubro_id) values('egreso',10,'${cuentaB}','zzz 999','Gasolina','2026-12-09','${comb}')`);
+assert.deepEqual((await q(`select placa, estado, marca from cont_vehiculos where placa='ZZZ999'`)), [{ placa: "ZZZ999", estado: "activo", marca: null }]);
+await falla(`insert into cont_movimientos(tipo,valor,cuenta_id,concepto,fecha,rubro_id) values('egreso',10,'${cuentaB}','x','2026-12-09','${vta}')`, /El rubro no corresponde/);
+ok("el asesor clasifica con rubros y una placa nueva crea el carro solo");
+
+assert.equal((await q(`select * from cont_vehiculo_finanzas`)).length, 0);
+assert.equal((await q(`select * from cont_vehiculo_gastos`)).length, 0);
+await falla(`insert into cont_vehiculos(placa) values('AAA111')`, /row-level security/);
+assert.equal((await db.query(`update cont_vehiculos set marca='x'`)).affectedRows, 0);
+assert.equal((await db.query(`delete from cont_vehiculos`)).affectedRows, 0);
+await falla(`insert into cont_vehiculo_finanzas(vehiculo_id, costo_compra) select id, 1 from cont_vehiculos limit 1`, /row-level security/);
+await falla(`insert into cont_rubros(nombre,tipo) values('Mío','egreso')`, /row-level security/);
+ok("el asesor ve placa y marca, pero nunca costos ni gastos, y no cambia carros ni rubros");
+
+await como(A);
+await db.query(`insert into cont_vehiculos(placa, marca, linea, modelo) values('ddd-444','Mazda','3',2020)`);
+assert.equal((await q(`select placa from cont_vehiculos where marca='Mazda'`))[0].placa, 'DDD444');
+await db.query(`update cont_vehiculos set marca='Nissan', linea='Sentra', modelo=2018 where placa='ABC123'`);
+const vid = (await q(`select id from cont_vehiculos where placa='ABC123'`))[0].id;
+await db.query(`insert into cont_vehiculo_finanzas(vehiculo_id, costo_compra, fecha_compra) values('${vid}', 30000000, '2026-12-01')
+  on conflict (vehiculo_id) do update set costo_compra = excluded.costo_compra`);
+await db.query(`insert into cont_vehiculo_finanzas(vehiculo_id, precio_venta) values('${vid}', 35000000) on conflict (vehiculo_id) do update set precio_venta = excluded.precio_venta`);
+assert.deepEqual((await q(`select costo_compra::int c, precio_venta::int p from cont_vehiculo_finanzas`))[0], { c: 30000000, p: 35000000 });
+const pint = await rub("egreso", "Pintura y latonería");
+await db.query(`insert into cont_vehiculo_gastos(vehiculo_id, rubro_id, concepto, valor, fecha) values('${vid}','${pint}','Pintura puerta',800000,'2026-12-05')`);
+await falla(`insert into cont_vehiculo_gastos(vehiculo_id, rubro_id, concepto, valor, fecha) values('${vid}','${vta}','x',1,'2026-12-05')`, /debe ser de egreso/);
+await falla(`insert into cont_vehiculo_gastos(vehiculo_id, concepto, valor, fecha) values('${vid}','x',0,'2026-12-05')`, /check/);
+const gid = (await q(`select id from cont_vehiculo_gastos`))[0].id;
+await db.query(`update cont_vehiculo_gastos set valor = 1, concepto = 'otro' where id='${gid}'`);
+assert.deepEqual((await q(`select valor::int v, concepto from cont_vehiculo_gastos`))[0], { v: 800000, concepto: "Pintura puerta" });
+await falla(`update cont_vehiculo_gastos set anulado = true where id='${gid}'`, /cont_gasto_anulacion_con_motivo/);
+await db.query(`update cont_vehiculo_gastos set anulado = true, motivo_anulacion = 'repetido' where id='${gid}'`);
+await falla(`update cont_vehiculo_gastos set anulado = false where id='${gid}'`, /anulado no se puede/);
+await falla(`delete from cont_vehiculo_gastos`, /permission denied/);
+ok("el administrador anota costos y gastos por carro; un gasto no se edita, solo se anula");
+
+assert.equal((await db.query(`delete from cont_vehiculos where placa = 'ABC123'`)).affectedRows, 0);
+assert.equal((await db.query(`delete from cont_vehiculos where placa = 'ZZZ999'`)).affectedRows, 0);
+await db.query(`insert into cont_vehiculos(placa) values('QQQ000')`);
+assert.equal((await db.query(`delete from cont_vehiculos where placa = 'QQQ000'`)).affectedRows, 1);
+await db.query(`update cont_movimientos set rubro_id = '${comb}' where creado_por='${B}' and placa='ZZZ999'`);
+assert.equal(Number((await q(`select count(*) n from cont_historial where movimiento_id in (select id from cont_movimientos where placa='ZZZ999')`))[0].n), 1);
+ok("un carro con historia no se borra; clasificar a mano deja historial");

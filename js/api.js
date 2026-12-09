@@ -29,6 +29,21 @@
     }
   }
 
+  /* Las tablas nuevas pueden no existir todavía (antes de correr el SQL):
+     en ese caso la app sigue funcionando sin carros ni rubros. */
+  async function tolerante(consulta) {
+    try { return exigir(await consulta); }
+    catch (e) {
+      if (e.code === "42P01" || e.code === "PGRST205" || /does not exist|schema cache/i.test(e.message)) return [];
+      throw e;
+    }
+  }
+  async function unaFila(consulta, mensaje) {
+    var filas = exigir(await consulta);
+    if (!filas.length) throw new Error(mensaje);
+    return filas[0];
+  }
+
   g.Api = {
     async entrar(correo, clave) {
       var data = exigir(await cliente.auth.signInWithPassword({ email: correo, password: clave }));
@@ -56,9 +71,24 @@
       var r = await Promise.all([
         cliente.from("cont_usuarios").select("id,nombre,es_admin,activo").order("nombre").then(exigir),
         cliente.rpc("cont_cuentas_visibles").then(exigir),
-        todosLosMovimientos()
+        todosLosMovimientos(),
+        tolerante(cliente.from("cont_rubros").select("*").order("tipo").order("orden").order("nombre")),
+        tolerante(cliente.from("cont_vehiculos").select("*").order("placa")),
+        tolerante(cliente.from("cont_vehiculo_finanzas").select("*")),
+        tolerante(cliente.from("cont_vehiculo_gastos").select("*").order("fecha", { ascending: false }))
       ]);
-      return { usuarios: r[0], cuentas: r[1], movimientos: r[2] };
+      return { usuarios: r[0], cuentas: r[1], movimientos: r[2], rubros: r[3], vehiculos: r[4], finanzas: r[5], gastos: r[6] };
+    },
+
+    /* Solo lo de carros y rubros (poco): se usa tras guardar algo ahí. */
+    async datosCarros() {
+      var r = await Promise.all([
+        tolerante(cliente.from("cont_rubros").select("*").order("tipo").order("orden").order("nombre")),
+        tolerante(cliente.from("cont_vehiculos").select("*").order("placa")),
+        tolerante(cliente.from("cont_vehiculo_finanzas").select("*")),
+        tolerante(cliente.from("cont_vehiculo_gastos").select("*").order("fecha", { ascending: false }))
+      ]);
+      return { rubros: r[0], vehiculos: r[1], finanzas: r[2], gastos: r[3] };
     },
 
     async subir(item) {
@@ -85,6 +115,37 @@
                  : cliente.from("cont_cuentas").insert(cuenta);
       var filas = exigir(await q.select("id"));
       if (!filas.length) throw new Error("No tiene permiso para cambiar cuentas.");
+    },
+
+    async guardarRubro(id, rubro) {
+      var q = id ? cliente.from("cont_rubros").update(rubro).eq("id", id) : cliente.from("cont_rubros").insert(rubro);
+      await unaFila(q.select("id"), "No tiene permiso para cambiar rubros.");
+    },
+
+    /* Devuelve el id del carro (nuevo o existente). */
+    async guardarVehiculo(id, datos) {
+      var q = id ? cliente.from("cont_vehiculos").update(datos).eq("id", id) : cliente.from("cont_vehiculos").insert(datos);
+      return (await unaFila(q.select("id"), "No tiene permiso para cambiar carros.")).id;
+    },
+
+    async guardarFinanzas(vehiculoId, datos) {
+      var fila = Object.assign({ vehiculo_id: vehiculoId }, datos);
+      await unaFila(cliente.from("cont_vehiculo_finanzas").upsert(fila, { onConflict: "vehiculo_id" }).select("vehiculo_id"),
+        "No tiene permiso para anotar costos.");
+    },
+
+    async eliminarVehiculo(id) {
+      await unaFila(cliente.from("cont_vehiculos").delete().eq("id", id).select("id"),
+        "Este carro ya tiene movimientos o gastos y no se puede eliminar.");
+    },
+
+    async crearGasto(gasto) {
+      await unaFila(cliente.from("cont_vehiculo_gastos").insert(gasto).select("id"), "No tiene permiso para anotar gastos.");
+    },
+
+    async anularGasto(id, motivo) {
+      await unaFila(cliente.from("cont_vehiculo_gastos").update({ anulado: true, motivo_anulacion: motivo }).eq("id", id).select("id"),
+        "No tiene permiso para anular este gasto.");
     },
 
     async enlaceFoto(ruta) {

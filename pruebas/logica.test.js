@@ -67,7 +67,8 @@ test("excel: una hoja por caja y mes, con saldo de apertura", () => {
   const m = (numero, fecha, tipo, valor, cuenta_id, extra) => ({ numero, fecha, tipo, valor, cuenta_id, concepto: "=1+1 <x>", ...extra });
   const movs = [m(1, "2026-01-05", "egreso", 30, "r"), m(2, "2026-02-01", "ingreso", 5, "r", { placa: "ABC123" }),
     m(3, "2026-02-02", "egreso", 999, "r", { anulado: true }), m(4, "2026-01-07", "ingreso", 1, "s"), m(null, "2026-02-03", "egreso", 2, "r", { pendiente: true })];
-  const h = globalThis.Excel.hojas(movs, cuentas, usuarios, ["p:R", "p:S"], "");
+  const h = globalThis.Excel.hojas(movs.map(x => x.placa ? { ...x, rubro_id: "r1" } : x), cuentas, usuarios, ["p:R", "p:S"], "", [{ id: "r1", nombre: "Combustible" }]);
+  assert.equal(h[2].filas[0].rubro, "Combustible");
   assert.deepEqual(h.map(x => [x.nombre, x.inicio, x.filas.map(f => f.saldo)]),
     [["Richard - Enero", 100, [70]], ["Stiven - Enero", 10, [11]], ["Richard - Febrero", 70, [75]]]);
   assert.equal(globalThis.Excel.hojas(movs, cuentas, usuarios, ["p:R"], "2026-02").length, 1);
@@ -77,9 +78,42 @@ test("excel: una hoja por caja y mes, con saldo de apertura", () => {
   assert.ok(crudo.includes("=1+1 &lt;x&gt;") && !crudo.includes("<f>1+1") && crudo.includes("ABC123"));
 });
 
+test("excel de carros: resumen y una hoja por placa", () => {
+  require("../js/excel-estilos.js"); require("../js/excel.js");
+  const carros = [{ placa: "ABC123", titulo: "Nissan Sentra 2018", estado: "activo", color: "", compra: 10000, fechaCompra: "2026-12-01", gastosAdmin: 700,
+    gastosCaja: 300, costoReal: 11000, precioVenta: null, utilidad: null,
+    partidas: [{ fecha: "2026-12-02", origen: "Admin contable", tipo: "egreso", rubro: "Pintura", concepto: "=cmd <b>", valor: 700, anulado: false },
+               { fecha: "2026-12-03", origen: "Caja", tipo: "ingreso", rubro: "", concepto: "abono", valor: 50, anulado: false }] }];
+  const hojas = globalThis.Excel.hojasCarros(carros, "Carros activos");
+  assert.deepEqual(hojas.map(x => x.nombre), ["Carros activos", "ABC123"]);
+  const bytes = globalThis.Excel.archivo(hojas), crudo = Buffer.from(bytes).toString("utf8");
+  assert.ok(crudo.includes("=cmd &lt;b&gt;") && !crudo.includes("<f>cmd") && crudo.includes("SUM(E4:E4)") && crudo.includes("Ingresos de las cajas"));
+});
+
 test("los traspasos anulados no se muestran", () => {
   const movs = [{ id: 1, tipo: "traspaso", anulado: true }, { id: 2, tipo: "egreso", anulado: true }, { id: 3, tipo: "ingreso" }];
   assert.deepEqual(L.visibles(movs).map(m => m.id), [2, 3]);
+});
+
+test("carros: costo real, gastos por rubro y utilidad", () => {
+  const vehiculos = [{ id: "v1", placa: "ABC123", estado: "activo" }, { id: "v2", placa: "XYZ789", estado: "vendido" }];
+  const finanzas = [{ vehiculo_id: "v1", costo_compra: 10000 }, { vehiculo_id: "v2", costo_compra: 5000, precio_venta: 9000 }];
+  const gastos = [{ vehiculo_id: "v1", valor: 700, fecha: "2026-12-02", rubro_id: "r1" },
+                  { vehiculo_id: "v1", valor: 999, fecha: "2026-12-03", rubro_id: "r1", anulado: true }];
+  const movs = [{ id: 1, placa: "ABC123", tipo: "egreso", valor: 300, fecha: "2026-12-01", rubro_id: "r2" },
+                { id: 2, placa: "ABC123", tipo: "ingreso", valor: 50, fecha: "2026-12-04" },
+                { id: 3, placa: "ABC123", tipo: "egreso", valor: 40, fecha: "2026-12-05", anulado: true },
+                { id: 4, placa: "ABC123", tipo: "egreso", valor: 20, fecha: "2026-12-06", pendiente: true },
+                { id: 5, placa: "XYZ789", tipo: "egreso", valor: 1000, fecha: "2026-11-01" }];
+  const c = L.costosPorPlaca(vehiculos, finanzas, gastos, movs);
+  const a = c.get("ABC123"), b = c.get("XYZ789");
+  assert.deepEqual([a.compra, a.gastosAdmin, a.gastosCaja, a.ingresosCaja, a.costoReal, a.utilidad], [10000, 700, 300, 50, 11000, null]);
+  assert.deepEqual([b.costoReal, b.precioVenta, b.utilidad], [6000, 9000, 3000]);
+  assert.equal(a.ultima, "2026-12-04");
+  const partidas = L.partidasDeCarro(vehiculos[0], gastos, movs);
+  assert.deepEqual(partidas.map(p => p.valor), [40, 50, 999, 700, 300]);
+  assert.deepEqual(L.gastosPorRubro(partidas), [{ rubro_id: "r1", total: 700 }, { rubro_id: "r2", total: 300 }]);
+  assert.deepEqual(L.resumenRubros(movs, "egreso"), [{ rubro_id: null, total: 1020, cantidad: 2 }, { rubro_id: "r2", total: 300, cantidad: 1 }]);
 });
 
 function cola(items) {

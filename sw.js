@@ -1,11 +1,11 @@
 /* Guarda la app en el celular para que abra sin internet.
    Los datos de Supabase nunca pasan por aquí. */
 "use strict";
-var VERSION = "cont-v4";
+var VERSION = "cont-v5";
 var LIBRERIA = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js";
 var ARCHIVOS = [
   "./", "index.html", "app.css", "manifest.webmanifest",
-  "js/config.js", "js/logica.js", "js/almacen.js", "js/api.js", "js/sync.js", "js/excel-estilos.js", "js/excel.js", "js/app.js",
+  "js/config.js", "js/logica.js", "js/almacen.js", "js/api.js", "js/sync.js", "js/excel-estilos.js", "js/excel.js", "js/carros.js", "js/app.js",
   "icons/icono-180.png", "icons/icono-192.png", "icons/icono-512.png",
   LIBRERIA
 ];

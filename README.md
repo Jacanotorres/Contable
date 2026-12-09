@@ -19,11 +19,39 @@ Supabase de la página web (la conexión está en `js/config.js`).
    su caja de *Efectivo*.
 5. **Actualización 2.** Pegar `supabase/supabase-contabilidad-actualizacion-2.sql`
    en el SQL Editor y dar Run. Deja solo ingresos y egresos.
-6. **Publicar.** Es una página estática, sin compilación: se publica la raíz
+6. **Actualización 3.** Pegar `supabase/supabase-contabilidad-actualizacion-3.sql`
+   en el SQL Editor y dar Run. Crea los rubros, los carros (a partir de las
+   placas ya anotadas) y las tablas de costos, que solo ve el administrador.
+7. **Publicar.** Es una página estática, sin compilación: se publica la raíz
    de este repositorio en un hosting con HTTPS (GitHub Pages, Vercel o
    Netlify). El enlace que entregue el hosting es el de la app.
-7. **Cuentas.** El administrador entra a la app → Más → Cuentas, pone en cada
+8. **Cuentas.** El administrador entra a la app → Más → Cuentas, pone en cada
    caja la plata que hay hoy (saldo inicial) y crea Nequi y bancos.
+
+## Carros, costos y rubros
+
+El administrador entra directo a **Carros**: cada carro (placa, marca, línea y
+modelo) tiene su propia contabilidad.
+
+- **Costo real** = lo que costó + los gastos que anota el administrador a esa
+  placa (rubros a descontar) + los egresos que Richard y Stiven anotan con esa
+  placa. No hay que repetirlos: lo que pagan las cajas con una placa cuenta solo.
+- **Placas nuevas:** cuando alguien anota una placa que no existe, el carro se
+  crea solo, sin marca ni modelo, y el administrador lo completa.
+- **Vendidos:** al marcar un carro como vendido (precio y fecha) pasa a
+  *Vendidos* con su utilidad o pérdida: precio de venta menos costo real.
+- **Rubros:** cada ingreso y egreso se clasifica en un rubro (transporte,
+  combustible, parqueadero, trámites, oficina...). El administrador ve el
+  informe por mes y por caja en *Rubros*, y agrega o desactiva rubros en
+  *Más → Rubros*.
+- Los asesores ven la placa, marca y modelo de los carros, pero **nunca** lo que
+  costaron, los gastos del administrador ni la utilidad.
+- **Excel de carros:** *Descargar los carros activos* (resumen y una hoja por
+  placa) o el de un solo carro.
+
+Para clasificar en rubros los movimientos que ya estaban cargados desde el
+Excel de la empresa, se usa un script con palabras de su negocio. Está en
+`privado/` (no se sube a GitHub).
 
 ## Instalar en los celulares
 
@@ -41,6 +69,7 @@ Supabase de la página web (la conexión está en `js/config.js`).
 | Anotar desde | Cualquier cuenta | Sus cuentas y las de la empresa |
 | Corregir / anular | Sí | No |
 | Crear cuentas y exportar a Excel | Sí | No |
+| Carros, costos, ventas y rubros | Sí | Solo placa, marca y modelo |
 
 - Cada movimiento muestra **número, fecha, concepto, placa, ingreso, egreso y
   saldo**. El número lo asigna la base de datos al subir. El saldo es el de la
@@ -63,7 +92,8 @@ Supabase de la página web (la conexión está en `js/config.js`).
   vuelve la conexión, con la app abierta.
 - Mientras haya algo *Sin subir*, no desinstalar la app ni borrar los datos del
   navegador: ese movimiento solo está en el celular.
-- Corregir, anular y manejar cuentas necesitan internet.
+- Corregir, anular y manejar cuentas, carros, gastos de carros y rubros
+  necesitan internet.
 
 ## Recomendaciones
 
