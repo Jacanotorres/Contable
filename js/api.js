@@ -61,6 +61,17 @@
       return localStorage.getItem(cfg.CLAVE_SESION) !== null;
     },
 
+    /* ¿Esta persona es de la contabilidad familiar (carpeta familia/)? */
+    async esFamilia(id) {
+      var r = await cliente.from("fam_usuarios").select("id").eq("id", id);
+      return !r.error && r.data.length > 0;
+    },
+
+    async sesionDeFamilia() {
+      var r = await cliente.auth.getSession();
+      return !!r.data.session && this.esFamilia(r.data.session.user.id);
+    },
+
     async sesionLista(usuario) {
       if (!navigator.onLine) return false;
       var r = await cliente.auth.getSession();

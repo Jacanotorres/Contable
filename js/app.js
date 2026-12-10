@@ -9,7 +9,7 @@
   var saliendo = Promise.resolve();  // cerrar sesión en curso: no se puede entrar antes de que termine
 
   var CLAVE_PERFIL = "cont.perfil";
-  var VERSION_APP = "6";   // la misma de VERSION en sw.js
+  var VERSION_APP = "7";   // la misma de VERSION en sw.js
   var estado = {
     yo: null,                       // { id, nombre, es_admin }
     usuarios: [], cuentas: [], movimientos: [], pendientes: [],
@@ -287,6 +287,7 @@
         var id = await Api.entrar(f.correo.value.trim(), f.clave.value);
         var datos = await Api.datos();
         var yo = datos.usuarios.find(function (u) { return u.id === id && u.activo; });
+        if (!yo && await Api.esFamilia(id)) { location.replace("familia/"); return; }
         if (!yo) { await Api.salir(); throw new Error("Su cuenta no tiene acceso a la contabilidad."); }
         estado.yo = { id: yo.id, nombre: yo.nombre, es_admin: yo.es_admin };
         localStorage.setItem(CLAVE_PERFIL, JSON.stringify(estado.yo));
@@ -981,6 +982,9 @@
       actualizar();
     } else {
       pantallaEntrar();
+      if (Api.haySesionGuardada()) {
+        Api.sesionDeFamilia().then(function (si) { if (si && !estado.yo) location.replace("familia/"); }).catch(function () {});
+      }
     }
   })();
 })();

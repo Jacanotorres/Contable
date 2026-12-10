@@ -1,7 +1,7 @@
 /* Guarda la app en el celular para que abra sin internet.
    Los datos de Supabase nunca pasan por aquí. */
 "use strict";
-var VERSION = "cont-v6";
+var VERSION = "cont-v7";
 var LIBRERIA = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js";
 var ARCHIVOS = [
   "./", "index.html", "app.css", "manifest.webmanifest",

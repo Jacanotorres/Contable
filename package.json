@@ -2,7 +2,7 @@
   "name": "contable",
   "private": true,
   "scripts": {
-    "test": "node --test pruebas/logica.test.js",
+    "test": "node --test pruebas/logica.test.js pruebas/familia.test.js",
     "test:permisos": "node pruebas/permisos.test.mjs"
   },
   "devDependencies": {

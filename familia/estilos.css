@@ -1,0 +1,9 @@
+/* Ajustes propios de la contabilidad familiar (lo demás viene de ../app.css). */
+.pestanas.dos{grid-template-columns:1fr 1fr;}
+.asiento > strong{margin-top:0;}
+.asiento-arriba + strong{margin-top:6px;}
+.asiento-arriba:empty{display:none;}
+.asiento-arriba:empty + strong{margin-top:0;}
+.filtros label{margin-top:14px;}
+section .asiento:last-child{margin-bottom:0;}
+.boton + .asiento{margin-top:12px;}

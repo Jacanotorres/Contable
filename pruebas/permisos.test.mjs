@@ -230,3 +230,54 @@ assert.equal(Number((await q(`select count(*) n from cont_movimientos where plac
 await como(B);
 assert.equal((await db.query(`update cont_vehiculos set archivado = false`)).affectedRows, 0);
 ok("archivar es solo del administrador, conserva el historial y la actualización se puede repetir");
+
+/* Contabilidad familiar: un espacio aparte. */
+await db.exec("reset role");
+const M = "00000000-0000-0000-0000-0000000000dd";
+await db.exec(`insert into auth.users values ('${M}','familia@ejemplo.com')`);
+await db.exec(fs.readFileSync(R + "/supabase-familia.sql", "utf8"));
+await db.exec(`insert into fam_usuarios(id, nombre) values ('${M}', 'Familia')`);
+const TABLAS = ["fam_usuarios", "fam_areas", "fam_movimientos", "fam_prestamos", "fam_abonos"];
+
+await como(null, "anon");
+for (const t of TABLAS) await falla(`select * from ${t}`, /permission denied/);
+await como(M);
+await db.query(`insert into fam_areas(tipo, nombre) values ('maquina', 'Máquina'), ('casa', 'Casa')`);
+const maq = (await q(`select id from fam_areas where tipo='maquina'`))[0].id;
+await db.query(`insert into fam_movimientos(area_id,tipo,valor,fecha,concepto,cliente,cantidad,unidad) values ('${maq}','ingreso',800000,'2026-12-10','Trabajo','Cliente',8,'horas')`);
+await db.query(`insert into fam_prestamos(direccion,persona,capital,interes_mensual,fecha) values ('me_deben','Alguien',1000000,2.5,'2026-10-01')`);
+const pre = (await q(`select id from fam_prestamos`))[0].id;
+await db.query(`insert into fam_abonos(prestamo_id,fecha,capital,interes) values ('${pre}','2026-11-01',400000,25000)`);
+ok("la contabilidad familiar la usa quien tiene acceso");
+
+for (const quien of [A, B, X]) {
+  await como(quien);
+  for (const t of TABLAS) assert.equal((await q(`select * from ${t}`)).length, 0);
+  await falla(`insert into fam_areas(tipo, nombre) values ('casa','intruso')`, /row-level security/);
+  await falla(`insert into fam_movimientos(area_id,tipo,valor,fecha,concepto) values ('${maq}','egreso',1,'2026-12-10','x')`, /row-level security/);
+  assert.equal((await db.query(`update fam_areas set nombre='x'`)).affectedRows, 0);
+}
+ok("ni el administrador de los carros ni los asesores ven o tocan la contabilidad familiar");
+
+await como(M);
+for (const t of ["cont_movimientos", "cont_cuentas", "cont_usuarios", "cont_vehiculos", "cont_vehiculo_finanzas", "cont_rubros"]) {
+  assert.equal((await q(`select * from ${t}`)).length, 0, t);
+}
+assert.equal((await q(`select * from cont_cuentas_visibles()`)).length, 0);
+await falla(`insert into cont_vehiculos(placa) values('FAM123')`, /row-level security/);
+ok("y la persona de la contabilidad familiar no ve nada de la empresa de carros");
+
+await falla(`insert into fam_abonos(prestamo_id,fecha,capital) values ('${pre}','2026-12-01',600001)`, /mayor que lo que falta/);
+await db.query(`insert into fam_abonos(prestamo_id,fecha,capital) values ('${pre}','2026-12-01',600000)`);
+await falla(`insert into fam_abonos(prestamo_id,fecha) values ('${pre}','2026-12-01')`, /fam_abono_con_valor/);
+const mv = (await q(`select id from fam_movimientos`))[0].id;
+await db.query(`update fam_movimientos set valor = 1, concepto = 'cambiado' where id='${mv}'`);
+assert.deepEqual((await q(`select valor::int v, concepto, cantidad::int c from fam_movimientos`))[0], { v: 800000, concepto: "Trabajo", c: 8 });
+await falla(`update fam_movimientos set anulado = true where id='${mv}'`, /fam_mov_anulacion/);
+await db.query(`update fam_movimientos set anulado = true, motivo_anulacion = 'error' where id='${mv}'`);
+await falla(`update fam_movimientos set anulado = false where id='${mv}'`, /anulado no se puede/);
+await db.query(`update fam_prestamos set anulado = true, motivo_anulacion = 'error' where id='${pre}'`);
+await falla(`insert into fam_abonos(prestamo_id,fecha,capital) values ('${pre}','2026-12-01',1)`, /no existe o está anulado/);
+for (const t of TABLAS) await falla(`delete from ${t}`, /permission denied/);
+await falla(`insert into fam_usuarios(id,nombre) values ('${X}','colado')`, /permission denied/);
+ok("no se abona de más, nada se edita ni se borra y nadie se da acceso solo");

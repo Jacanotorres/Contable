@@ -60,6 +60,30 @@ Para clasificar en rubros los movimientos que ya estaban cargados desde el
 Excel de la empresa, se usa un script con palabras de su negocio. Está en
 `privado/` (no se sube a GitHub).
 
+## Contabilidad familiar (carpeta `familia/`)
+
+Un espacio aparte para una persona de la familia: casa, carros propios,
+máquinas, obras y préstamos. Comparte el hosting y el proyecto de Supabase,
+pero no los datos: la empresa de carros no ve nada de aquí, ni al revés.
+
+Puesta en marcha:
+
+1. Correr `supabase/supabase-familia.sql` en el SQL Editor.
+2. Crear el usuario en Authentication → Users → Add user (*Auto Confirm User*).
+3. Darle acceso insertándolo en `fam_usuarios` (el script con su correo y sus
+   primeras cuentas se guarda fuera del repositorio, en `privado/`).
+4. Ella abre `https://SU-ENLACE/familia/` y la instala en su celular.
+
+Cómo funciona:
+
+- Cada **casa, carro, máquina u obra** lleva sus ingresos y gastos por
+  categoría. En una máquina se anotan además el cliente y las horas o días.
+- **Préstamos:** los que le deben y los que debe. El interés es mensual y
+  simple, sobre el capital que falta, y se causa al cumplirse cada mes. Cada
+  abono se separa en interés y capital.
+- No maneja saldos de cuentas y necesita internet para guardar.
+- Nada se borra: se anula con un motivo. Se descarga todo en Excel desde *Más*.
+
 ## Instalar en los celulares
 
 - **iPhone:** abrir el enlace en Safari → botón Compartir → *Agregar a inicio*.
